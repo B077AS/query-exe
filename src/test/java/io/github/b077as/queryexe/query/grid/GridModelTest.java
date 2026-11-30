@@ -22,6 +22,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import io.github.b077as.queryexe.connection.ConnectionProfile;
 import io.github.b077as.queryexe.connection.DatabaseConnection;
+import io.github.b077as.queryexe.query.TextTable;
 
 /**
  * Edits made in a result grid must become correctly targeted, correctly quoted statements. These tests run the real
@@ -108,6 +109,15 @@ class GridModelTest {
 
             assertEquals(List.of("2", "1"), picked.stream().map(row -> row[0]).toList());
             assertEquals(List.of("1", "2"), grid.texts(null).stream().map(row -> row[0]).toList());
+        }
+
+        @Test
+        void theTextTableWritesBinaryValuesInHex() throws Exception {
+            GridModel grid = grid("SELECT CAST(X'CAFE' AS VARBINARY) AS B, CAST(NULL AS VARBINARY) AS N");
+
+            String table = grid.textTable(null, TextTable.Style.MYSQL);
+
+            assertTrue(table.contains("| 0xCAFE | NULL |"), table);
         }
 
         @Test

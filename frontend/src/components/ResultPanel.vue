@@ -5,6 +5,7 @@ import type { QueryTab } from '../store';
 import { confirm } from '../ui';
 import Icon from './Icon.vue';
 import ResultGrid from './ResultGrid.vue';
+import ViewSwitch from './ViewSwitch.vue';
 
 const props = defineProps<{ tab: QueryTab }>();
 const emit = defineEmits<{ 'goto-error': [from: number, to: number] }>();
@@ -41,6 +42,7 @@ const summary = computed(() => {
       <span class="state" :class="{ ok: tab.ran && tab.lastOk, bad: tab.ran && !tab.lastOk }">
         <Icon v-if="tab.running" :path="mdiLoading" :size="14" class="spin" /><template v-for="(part, i) in summary" :key="i"><i v-if="i" class="vsep" />{{ part }}</template>
       </span>
+      <template v-if="item && item.kind === 'grid'"><i class="vsep" /><ViewSwitch :grid="item.grid" /></template>
     </div>
 
     <div class="content">

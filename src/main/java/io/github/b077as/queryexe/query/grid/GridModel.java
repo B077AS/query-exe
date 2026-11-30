@@ -26,6 +26,7 @@ import java.util.UUID;
 
 import io.github.b077as.queryexe.connection.ConnectionProfile;
 import io.github.b077as.queryexe.query.QueryData;
+import io.github.b077as.queryexe.query.TextTable;
 import io.github.b077as.queryexe.query.RowTarget;
 import io.github.b077as.queryexe.query.ChangeApplier;
 
@@ -908,6 +909,30 @@ public class GridModel implements RowTarget {
             }
         }
         return out;
+    }
+
+    /** The given rows (all of them when {@code rowIds} is null) drawn as a command line client would print them. */
+    public synchronized String textTable(List<Integer> rowIds, TextTable.Style style) {
+        Map<Integer, Row> byId = new LinkedHashMap<>();
+        for (Row row : rows) {
+            byId.put(row.id, row);
+        }
+        List<String[]> values = new ArrayList<>();
+        for (Integer rowId : rowIds == null ? byId.keySet() : rowIds) {
+            Row row = byId.get(rowId);
+            if (row == null) {
+                continue;
+            }
+            String[] text = row.text.clone();
+            for (int i = 0; i < text.length; i++) {
+                // the grid only says how many bytes there are; here they are written out
+                if (row.original[i] instanceof byte[] bytes) {
+                    text[i] = TextTable.binary(bytes, style);
+                }
+            }
+            values.add(text);
+        }
+        return TextTable.render(columnLabels(), columns.stream().map(Column::isNumeric).toList(), values, style, executionTime);
     }
 
     public synchronized List<String> columnLabels() {

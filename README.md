@@ -54,6 +54,7 @@ It runs as a single process. Java owns the connections, SQL execution and storag
 - Select cells, rows or whole columns to see sum, average, min, max and distinct counts, and get a per-column summary of the result
 - Export all, filtered or selected rows as CSV, JSON or XML
 - Fast, virtualised grid with resizable columns, block selection and copy
+- A text view that prints a result like a command line client (MySQL, psql or box drawing), with binary values in hex, ready to copy
 
 <p align="center">
   <img src=".github/assets/grid-editing.png" alt="Editing cells in the result grid with the pending changes bar" width="900">

@@ -19,6 +19,7 @@ import { errorText, fail, toast } from '../ui';
 import ColumnFilter from './ColumnFilter.vue';
 import GridStatus from './GridStatus.vue';
 import Icon from './Icon.vue';
+import TextResult from './TextResult.vue';
 
 const props = defineProps<{ grid: GridSnapshot }>();
 
@@ -41,6 +42,7 @@ const editing = ref<{ rowId: number; col: number; value: string; original: strin
 const editInput = ref<HTMLInputElement[] | HTMLInputElement>();
 const ctx = reactive({ row: -1, col: -1 });
 const busy = ref(false);
+const textResult = ref<InstanceType<typeof TextResult>>();
 
 /** The other end of a block of cells (the active cell is the end that moves); null when no block is selected. */
 const corner = ref<{ row: number; col: number } | null>(null);
@@ -842,22 +844,37 @@ function onContext(index: number, col: number, gutter = false): void {
 }
 
 const isChanged = (row: { m: number[] }, col: number): boolean => row.m.includes(col);
+
+// ---- grid or text ------------------------------------------------------------------------------------------------
+
+// switched from the result tabs row (ViewSwitch.vue)
+watch(() => view.asText, async (asText) => {
+  if (asText) {
+    if (editing.value) await commitEdit();
+    closeFilter();
+    return;
+  }
+  // the hidden grid forgot where it was scrolled to
+  await nextTick();
+  if (scroller.value) scroller.value.scrollTop = scrollTop.value;
+});
 </script>
 
 <template>
   <div class="grid-wrap" @keydown="onWrapKey">
     <div class="gtools">
-      <template v-if="grid.editable">
+      <template v-if="grid.editable && !view.asText">
         <button class="btn sm" @click="addRow"><Icon :path="mdiPlus" /> Add row</button>
         <button class="btn sm" :disabled="selected.size === 0" @click="deleteRows(selectedIds())"><Icon :path="mdiDeleteOutline" /> Delete{{ selected.size > 1 ? ` ${selected.size}` : '' }}</button>
       </template>
-      <span v-else class="pill" :title="grid.table ? 'This table has no primary key.' : 'Not a single table: results can be read but not edited.'"><Icon :path="mdiLock" :size="12" /> Read-only</span>
+      <span v-else-if="!grid.editable" class="pill" :title="grid.table ? 'This table has no primary key.' : 'Not a single table: results can be read but not edited.'"><Icon :path="mdiLock" :size="12" /> Read-only</span>
       <span class="sp" />
       <label class="search" :class="{ on: searchText }" title="Show only the rows that contain this text (Ctrl+F)">
         <Icon :path="mdiMagnify" :size="14" />
         <input ref="searchInput" v-model="searchText" placeholder="Search rows" spellcheck="false" @keydown.esc.prevent="onSearchEscape" @keydown.enter.prevent="leaveSearch" @keydown.down.prevent="leaveSearch" />
         <button v-if="searchText" class="ib sm" title="Clear the search" @click.prevent="searchText = ''; focusSearch()"><Icon :path="mdiClose" :size="13" /></button>
       </label>
+      <button v-if="view.asText" class="btn sm" title="Copy the whole table" @click="textResult?.copy()"><Icon :path="mdiContentCopy" /> Copy</button>
       <DropdownMenuRoot>
         <DropdownMenuTrigger class="btn sm"><Icon :path="mdiExport" /> Export</DropdownMenuTrigger>
         <DropdownMenuPortal>
@@ -889,7 +906,9 @@ const isChanged = (row: { m: number[] }, col: number): boolean => row.m.includes
       <span v-if="grid.truncated" class="warn" title="The query returned more rows than are loaded. Filter in the query (WHERE) to search all of them.">Only the {{ grid.rows.length.toLocaleString() }} loaded rows are filtered</span>
     </div>
 
-    <div class="area">
+    <TextResult v-if="view.asText" ref="textResult" :grid="grid" :rows="rows" />
+
+    <div v-show="!view.asText" class="area">
     <ContextMenuRoot>
       <ContextMenuTrigger as-child>
         <div ref="scroller" class="scroller" tabindex="0" @scroll="onScroll" @keydown="onKey" @contextmenu.capture="onContextIntent">
