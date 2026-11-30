@@ -89,7 +89,7 @@ const groups: { title: string; icon: string; items: Shortcut[] }[] = [
   ] },
   { title: 'Editing', icon: mdiPencilOutline, items: [
     ['Save', ['Ctrl', 'S']], ['Save as', ['Ctrl', 'Shift', 'S']], ['Format SQL', ['Ctrl', 'Shift', 'F']], ['Comment / uncomment', ['Ctrl', '/']],
-    ['Find and replace', ['Ctrl', 'F']], ['Next / previous match', ['F3', 'Shift+F3'], '/'], ['Autocomplete', ['Ctrl', 'Space']], ['Undo', ['Ctrl', 'Z']],
+    ['Find and replace', ['Ctrl', 'F']], ['Next / previous match', ['F3', 'Shift+F3'], '/'], ['Autocomplete', ['Ctrl', 'Space']], ['Table properties', ['Ctrl', 'Click']], ['Undo', ['Ctrl', 'Z']],
   ] },
   { title: 'Tabs and files', icon: mdiTabPlus, items: [
     ['New query', ['Ctrl', 'T']], ['Open a file', ['Ctrl', 'O']], ['Close the tab', ['Ctrl', 'W']], ['Next tab', ['Ctrl', 'Tab']], ['Previous tab', ['Ctrl', 'Shift', 'Tab']],
