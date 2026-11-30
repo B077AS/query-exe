@@ -321,6 +321,23 @@ export interface TableDraft {
   renames: Record<string, string>;
 }
 
+// ---- remembered tabs ---------------------------------------------------------------------------------------------
+
+export interface SavedTab {
+  connectionId: string;
+  title: string;
+  text: string;
+  /** What counts as saved; null or absent when it equals `text`. */
+  savedText?: string | null;
+  path?: string | null;
+}
+
+export interface SavedTabs {
+  tabs: SavedTab[];
+  /** The position of the tab in front, -1 when there is none. */
+  active: number;
+}
+
 // ---- execution plans ------------------------------------------------------------------------------------------------
 
 export interface PlanNode {
@@ -435,6 +452,9 @@ export const api = {
   gridExport: (gridId: string, format: 'csv' | 'json' | 'xml', rows?: number[]) =>
     call<{ path?: string; cancelled?: boolean }>('grid.export', rows ? { gridId, format, rows } : { gridId, format }),
   gridCopy: (gridId: string, rows?: number[]) => call<{ text: string }>('grid.copy', rows ? { gridId, rows } : { gridId }),
+
+  loadTabs: () => call<SavedTabs>('tabs.load'),
+  saveTabs: (tabs: SavedTabs) => call<{ ok: boolean }>('tabs.save', { ...tabs }),
 
   openFile: (connectionId?: string) => call<OpenedFile>('file.open', { connectionId: connectionId ?? '' }),
   openPath: (path: string, connectionId?: string) => call<OpenedFile>('file.openPath', { path, connectionId: connectionId ?? '' }),
