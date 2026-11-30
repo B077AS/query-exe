@@ -93,6 +93,12 @@
 .menu-sep { height: 1px; background: var(--border); margin: 4px 0; }
 .menu-label { padding: 4px 8px; font-size: 11px; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.05em; }
 
+/* a floating panel with controls (reka PopoverContent): the surface of a menu; its z-index stays below the menus it opens */
+.popover {
+  padding: 10px; background: var(--bg-raised); border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg); box-shadow: var(--shadow); z-index: 90; outline: none;
+}
+
 /* ---- side rail of the Settings and connection dialogs (one copy, so they cannot drift apart) ---- */
 .rail { background: color-mix(in srgb, var(--bg-raised) 72%, var(--bg-side)); border-right: 1px solid var(--border); padding: 12px 8px; display: flex; flex-direction: column; gap: 2px; }
 .rail-item { position: relative; display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 12px; border-radius: 0; color: var(--text-2); text-align: left; outline: none; }
