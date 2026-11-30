@@ -398,6 +398,9 @@ export const api = {
   monitorSample: (connectionId: string, tables: boolean) => call<MonitorSample>('monitor.sample', { connectionId, tables }),
   monitorClose: (connectionId: string) => call<{ ok: boolean }>('monitor.close', { connectionId }),
   diagram: (connectionId: string, container: string) => call<DiagramData>('schema.diagram', { connectionId, container }),
+  /** `content` is the SVG text, or the PNG as base64. */
+  saveDiagram: (format: 'png' | 'svg', name: string, content: string) =>
+    call<{ path?: string; cancelled?: boolean }>('diagram.save', { format, name, content }),
   columnInfo: (connectionId: string, container: string, table: string, column: string) =>
     call<ColumnDetails>('schema.columnInfo', { connectionId, container, table, column }),
   createContainer: (connectionId: string, name: string) => call<{ ok: boolean }>('schema.createContainer', { connectionId, name }),

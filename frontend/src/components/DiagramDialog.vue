@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { mdiFitToScreenOutline, mdiGraphOutline, mdiKeyVariant, mdiMagnifyMinusOutline, mdiMagnifyPlusOutline, mdiViewGridOutline } from '@mdi/js';
+import { mdiContentSaveOutline, mdiFitToScreenOutline, mdiGraphOutline, mdiKeyVariant, mdiMagnifyMinusOutline, mdiMagnifyPlusOutline, mdiViewGridOutline } from '@mdi/js';
+import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui';
 import { computed, nextTick, onMounted, reactive, ref } from 'vue';
 import { api, type DiagramData } from '../api';
+import { CARD_W, diagramPng, diagramSvg, HEAD_H, heightOf, PAD_Y, ROW_H, STUB } from '../diagramImage';
 import { dialogs } from '../store';
-import { fail } from '../ui';
+import { fail, toast } from '../ui';
 import AppDialog from './AppDialog.vue';
 import Icon from './Icon.vue';
 
@@ -13,13 +15,8 @@ const state = dialogs.diagram!;
 const data = ref<DiagramData | null>(null);
 const stage = ref<HTMLElement | null>(null);
 
-const CARD_W = 232;
-const HEAD_H = 30;
-const ROW_H = 22;
-const PAD_Y = 6;
 const GAP_X = 90;
 const GAP_Y = 50;
-const STUB = 20;
 
 const pos = reactive<Record<string, { x: number; y: number }>>({});
 const view = reactive({ x: 20, y: 20, k: 1 });
@@ -28,8 +25,6 @@ const search = ref('');
 
 /** The keys that leave this schema, one per line, for the pill's tooltip. */
 const outsideText = computed(() => (data.value?.outside ?? []).map((o) => `${o.from}(${o.fromColumns.join(', ')}) → ${o.to}`).join('\n'));
-
-const heightOf =(table: DiagramData['tables'][number]): number => HEAD_H + table.columns.length * ROW_H + PAD_Y;
 
 /** Tables ordered so related ones are neighbours (breadth first from the most connected table), then laid out in rows. */
 function layout(d: DiagramData): void {
@@ -172,6 +167,28 @@ const matches = computed(() => {
   return (name: string): boolean => !q || name.toLowerCase().includes(q);
 });
 
+// ---- saving as a picture ----------------------------------------------------------------------------------------------
+
+const saving = ref(false);
+
+async function save(format: 'png' | 'svg'): Promise<void> {
+  if (!data.value?.tables.length || saving.value) return;
+  saving.value = true;
+  try {
+    const image = diagramSvg({ tables: data.value.tables, pos, lines: lines.value }, mdiKeyVariant);
+    const png = format === 'png' ? await diagramPng(image) : null;
+    const result = await api.saveDiagram(format, `${state.container}-diagram`, png ? png.base64 : image.svg);
+    if (result.path) {
+      toast('ok', 'Diagram saved', png && png.scale < 1 ? `${result.path}
+The PNG was scaled down to fit. SVG keeps full detail.` : result.path);
+    }
+  } catch (e) {
+    fail('Could not save the diagram', e);
+  } finally {
+    saving.value = false;
+  }
+}
+
 // ---- pan, zoom, drag --------------------------------------------------------------------------------------------------
 
 let drag: null | { kind: 'pan' | 'card'; name?: string; sx: number; sy: number; ox: number; oy: number } = null;
@@ -233,6 +250,16 @@ function wheel(e: WheelEvent): void {
       <span class="zoom mono">{{ Math.round(view.k * 100) }}%</span>
       <button class="ib sm" title="Zoom in" @click="zoomAt(1.2)"><Icon :path="mdiMagnifyPlusOutline" /></button>
       <button class="ib sm" title="Fit to window" @click="fit"><Icon :path="mdiFitToScreenOutline" /></button>
+      <i class="vsep" />
+      <DropdownMenuRoot>
+        <DropdownMenuTrigger class="ib sm" title="Save as image" :disabled="!data?.tables.length || saving"><Icon :path="mdiContentSaveOutline" /></DropdownMenuTrigger>
+        <DropdownMenuPortal>
+          <DropdownMenuContent class="menu" align="end" :side-offset="4">
+            <DropdownMenuItem class="menu-item" @select="save('png')">Save as PNG</DropdownMenuItem>
+            <DropdownMenuItem class="menu-item" @select="save('svg')">Save as SVG</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenuPortal>
+      </DropdownMenuRoot>
     </div>
     <div ref="stage" class="stage" @pointerdown="down($event)" @pointermove="move" @pointerup="up" @pointercancel="up" @wheel.prevent="wheel">
       <div v-if="!data" class="empty">Loading…</div>
