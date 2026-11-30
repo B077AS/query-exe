@@ -341,16 +341,21 @@ public class App {
     }
 
     private static String version() {
+        return property("app.version", "dev");
+    }
+
+    /** A value the build wrote into app.properties. */
+    private static String property(String key, String otherwise) {
         try (InputStream in = App.class.getResourceAsStream("/app.properties")) {
             if (in != null) {
                 java.util.Properties properties = new java.util.Properties();
                 properties.load(in);
-                return properties.getProperty("app.version", "dev");
+                return properties.getProperty(key, otherwise);
             }
         } catch (IOException e) {
             log.debug("No app.properties: {}", e.getMessage());
         }
-        return "dev";
+        return otherwise;
     }
 
     // ------------------------------------------------------------------------------------ window rpc
@@ -359,8 +364,9 @@ public class App {
     private void registerWindowRpc(WebWindow window, Rpc rpc, PageLifecycle page, Api windowApi, CompletableFuture<Void> ready) {
         rpc.on("app.info", JsonObject.class, params -> Map.of(
                 "version", version(),
-                "os", System.getProperty("os.name"),
-                "java", System.getProperty("java.version")));
+                "os", System.getProperty("os.name") + " " + System.getProperty("os.version") + " (" + System.getProperty("os.arch") + ")",
+                "java", System.getProperty("java.version") + " (" + System.getProperty("java.vendor") + ")",
+                "jolt", property("app.jolt.version", "unknown")));
         // The first thing a page does. After a crash or a reload the earlier page's tabs are dropped, and the new one is told
         // so it can show the connections that are still open.
         rpc.on("window.attach", JsonObject.class, params -> {

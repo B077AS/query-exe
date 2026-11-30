@@ -19,7 +19,6 @@ import ExplainDialog from './components/ExplainDialog.vue';
 import SettingsDialog from './components/SettingsDialog.vue';
 import TableEditor from './components/TableEditor.vue';
 import TableInfoDialog from './components/TableInfoDialog.vue';
-import Toasts from './components/Toasts.vue';
 import Workspace from './components/Workspace.vue';
 import { app, dialogs, initStore, loadConnections, restoreSessions, restoreTabs } from './store';
 
@@ -60,5 +59,4 @@ onMounted(async () => {
   <FolderDialog />
   <ConfirmDialog />
   <TransactionDialog />
-  <Toasts />
 </template>

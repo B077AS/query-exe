@@ -371,7 +371,7 @@ export interface Plan {
 
 export const api = {
   setBusy: (busy: boolean) => call<{ ok: boolean }>('window.setBusy', { busy }),
-  appInfo: () => call<{ version: string; os: string; java: string }>('app.info'),
+  appInfo: () => call<{ version: string; os: string; java: string; jolt: string }>('app.info'),
   /** The first call of a page; `reloaded` when it replaces an earlier one (after a crash or a reload). */
   attach: () => call<{ reloaded: boolean }>('window.attach'),
   windowReady: () => call<{ ok: boolean }>('window.ready'),
