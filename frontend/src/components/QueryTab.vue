@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { api } from '../api';
 import { addFileTab, app, dialogs, infoOf, runTab, type QueryTab, type RunRequest } from '../store';
+import type { CatalogTable } from '../sql/context';
 import { fail, prefs, savePref, toast } from '../ui';
 import {
   mdiContentCopy, mdiContentCut, mdiFileTreeOutline, mdiContentPaste, mdiFormatAlignLeft, mdiMagnify, mdiPlay, mdiPlayOutline, mdiSelectAll, mdiCommentOutline,
@@ -25,19 +26,32 @@ const session = computed(() => app.sessions[props.tab.connectionId]);
 /** The results area only exists once there is something to show in it. */
 const hasResults = computed(() => props.tab.items.length > 0);
 
-const schema = computed<Record<string, string[]>>(() => {
-  const out: Record<string, string[]> = {};
+/** Where each engine looks for a name written without a schema, unless told otherwise. */
+const DEFAULT_SCHEMA: Record<string, string> = { PostgreSQL: 'public', SQLServer: 'dbo', H2: 'public', SQLite: 'main' };
+
+const catalog = computed<CatalogTable[]>(() => {
   const tree = session.value?.tree;
-  if (!tree) return out;
-  for (const container of tree.containers) {
-    for (const table of container.tables) {
-      const columns = table.columns.map((c) => c.name);
-      out[`${container.name}.${table.name}`] = columns;
-      if (container.name === session.value?.current) out[table.name] = columns;
-    }
-  }
-  return out;
+  if (!tree) return [];
+  // a server-wide tree holds every database, but a query only reaches the one connected to
+  const connected = tree.containers.filter((c) => c.parent && c.parent === info.value?.database);
+  const containers = connected.length > 0 ? connected : tree.containers;
+  // the tree does not always say which one is in use
+  const current = containers.find((c) => c.name === session.value?.current)
+    ?? containers.find((c) => c.name.toLowerCase() === DEFAULT_SCHEMA[tree.type])
+    ?? (containers.length === 1 ? containers[0] : undefined);
+  return containers.flatMap((container) => {
+    const at = { schema: container.name, current: container === current };
+    const views = container.groups.filter((g) => g.title === 'Views' || g.title === 'Materialized views').flatMap((g) => g.items);
+    return [
+      ...container.tables.map((t) => ({ ...at, name: t.name, columns: t.columns.map((c) => c.name), view: false })),
+      ...views.map((name) => ({ ...at, name, columns: [], view: true })),
+    ];
+  });
 });
+
+function inspect(table: CatalogTable): void {
+  dialogs.tableInfo = { connectionId: props.tab.connectionId, container: table.schema, table: table.name };
+}
 
 /** A tab behind another one has no height to measure (restored tabs start that way): it measures when it comes to the front. */
 function shown(): void {
@@ -156,8 +170,8 @@ defineExpose({ save, openFile, format, runAll, runStatement, explain });
     <ContextMenuRoot @update:open="(open: boolean) => open && (hasSelection = editor?.hasSelection() ?? false)">
       <ContextMenuTrigger as-child>
         <div class="editor">
-          <SqlEditor ref="editor" v-model="tab.text" :engine="info?.type ?? ''" :schema="schema" :font-size="prefs.editorFontSize" :word-wrap="prefs.wordWrap"
-            :error-range="tab.errorRange" @run="run" @save="save()" @format="format" @find="openFind" />
+          <SqlEditor ref="editor" v-model="tab.text" :engine="info?.type ?? ''" :catalog="catalog" :font-size="prefs.editorFontSize" :word-wrap="prefs.wordWrap"
+            :error-range="tab.errorRange" @run="run" @save="save()" @format="format" @find="openFind" @inspect="inspect" />
           <FindBar v-if="findOpen" ref="findBar" :editor="editor" :text="tab.text" @close="closeFind" />
         </div>
       </ContextMenuTrigger>

@@ -39,7 +39,8 @@ It runs as a single process. Java owns the connections, SQL execution and storag
 - An overview of all open connections with a health check, refresh, reconnect and disconnect
 
 **SQL editor**
-- Syntax highlighting and autocomplete that knows your tables and columns, per dialect
+- Syntax highlighting, and autocomplete that suggests tables or columns according to where you are in the statement, per dialect
+- Ctrl+click a table name or alias to open its properties
 - Run everything, the selection, or just the statement under the cursor
 - Scripts that return several results show one result tab each; long result sets are capped at 10,000 rows
 - Find and replace, comment toggling, SQL formatting
