@@ -25,12 +25,16 @@ public final class PageRpc {
 
     private static final Gson GSON = new Gson();
 
+    /** The longest request of the page: a large ER diagram saved as a picture passes Jolt's default of 8 million characters. */
+    private static final int MAX_REQUEST_CHARS = 64 * 1024 * 1024;
+
     private PageRpc() {
     }
 
     /** A new {@link Rpc} serving {@code window}. Register handlers with {@code rpc.on(name, JsonObject.class, params -> ...)}. */
     public static Rpc create(WebWindow window) {
-        RpcOptions options = RpcOptions.defaults().withCodec(JsonCodec.of(GSON::toJson, GSON::fromJson));
+        RpcOptions options = RpcOptions.defaults().withCodec(JsonCodec.of(GSON::toJson, GSON::fromJson))
+                .withMaxMessageChars(MAX_REQUEST_CHARS);
         return Rpc.create(options)
                 .onException(Exception.class, (call, e) -> failed(e))
                 .onException(LinkageError.class, (call, e) -> {
