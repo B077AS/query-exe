@@ -152,7 +152,14 @@ export function answerFolder(answer: FolderAnswer | null): void {
   resolve?.(answer);
 }
 
-/** The two letters shown for an engine (tree, tabs). */
+/** The two letters shown for an engine (tree, menus). */
 export function engineBadge(type: string): string {
   return ({ PostgreSQL: 'PG', MySQL: 'MY', MariaDB: 'MA', SQLServer: 'MS', SQLite: 'SQ', H2: 'H2' } as Record<string, string>)[type] ?? type.slice(0, 2).toUpperCase();
+}
+
+/** A long name cut in the middle: names often differ only at the end ("billing-prod", "billing-test"). */
+export function shortName(name: string, max = 20): string {
+  if (name.length <= max) return name;
+  const head = Math.ceil((max - 1) / 2);
+  return name.slice(0, head).trimEnd() + '…' + name.slice(name.length - (max - 1 - head)).trimStart();
 }

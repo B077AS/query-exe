@@ -39,11 +39,15 @@ const schema = computed<Record<string, string[]>>(() => {
   return out;
 });
 
-onMounted(() => {
-  maxHeight.value = Math.max(200, (root.value?.clientHeight ?? 800) - 160);
-  void nextTick(() => editor.value?.focus());
-});
-watch(() => app.activeTab, (id) => id === props.tab.id && void nextTick(() => editor.value?.focus()));
+/** A tab behind another one has no height to measure (restored tabs start that way): it measures when it comes to the front. */
+function shown(): void {
+  const height = root.value?.clientHeight ?? 0;
+  if (height > 0) maxHeight.value = Math.max(200, height - 160);
+  editor.value?.focus();
+}
+
+onMounted(() => void nextTick(shown));
+watch(() => app.activeTab, (id) => id === props.tab.id && void nextTick(shown));
 
 function run(request: RunRequest): void {
   void runTab(props.tab, request);

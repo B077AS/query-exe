@@ -35,5 +35,6 @@ public class Api {
         new DiagramApi(chooser).register(rpc);
         new MonitorApi().register(rpc);
         new QueryApi(workspace, chooser).register(rpc);
+        new TabsApi().register(rpc);
     }
 }

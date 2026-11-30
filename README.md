@@ -44,6 +44,7 @@ It runs as a single process. Java owns the connections, SQL execution and storag
 - Scripts that return several results show one result tab each; long result sets are capped at 10,000 rows
 - Find and replace, comment toggling, SQL formatting
 - Open and save `.sql` files, with recent files remembered
+- Tabs and unsaved SQL are autosaved and come back at the next start; each tab shows its connection, in its folder's colour
 - Each query tab has its own database session, so `USE`, `SET` and transactions stay per tab
 
 **Result grid**
@@ -153,7 +154,7 @@ java -jar target/query-exe-<version>.jar
 | Windows | `%APPDATA%\QueryExe` |
 | Linux | `~/.config/QueryExe` |
 
-It holds your saved connections (`data/connections.json`), settings (`config/settings.json`), custom JDBC drivers (`jdbc-drivers/`) and logs (`logs/`).
+It holds your saved connections (`data/connections.json`), open query tabs with their SQL in plain text (`data/tabs.json`), settings (`config/settings.json`), custom JDBC drivers (`jdbc-drivers/`) and logs (`logs/`).
 
 ## Tests
 
