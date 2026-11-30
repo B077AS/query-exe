@@ -218,6 +218,9 @@ export interface GridPatch {
   focusRow: number;
 }
 
+/** How a result printed as text is drawn. */
+export type TextStyle = 'mysql' | 'psql' | 'box';
+
 export type QueryResultEvent =
   | { tabId: string; runId: string; index: number; sql: string; kind: 'grid'; grid: GridSnapshot }
   | { tabId: string; runId: string; index: number; sql: string; kind: 'count'; count: number; millis: number }
@@ -449,6 +452,7 @@ export const api = {
   gridRevert: (gridId: string) => call<GridSnapshot>('grid.revert', { gridId }),
   gridApply: (gridId: string) => call<GridSnapshot>('grid.apply', { gridId }),
   gridRowScript: (gridId: string, row: number) => call<{ sql: string }>('grid.rowScript', { gridId, row }),
+  gridTextTable: (gridId: string, style: TextStyle, rows: number[]) => call<{ text: string }>('grid.textTable', { gridId, style, rows }),
   gridExport: (gridId: string, format: 'csv' | 'json' | 'xml', rows?: number[]) =>
     call<{ path?: string; cancelled?: boolean }>('grid.export', rows ? { gridId, format, rows } : { gridId, format }),
   gridCopy: (gridId: string, rows?: number[]) => call<{ text: string }>('grid.copy', rows ? { gridId, rows } : { gridId }),

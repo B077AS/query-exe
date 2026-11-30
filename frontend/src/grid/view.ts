@@ -7,12 +7,14 @@ export interface GridView {
   search: string;
   filters: Filters;
   sort: { col: number; dir: 'asc' | 'desc' } | null;
+  /** Printed as a command line client would, instead of the grid. */
+  asText: boolean;
 }
 
 const views = new WeakMap<GridSnapshot, GridView>();
 
 export function viewOf(grid: GridSnapshot): GridView {
   let view = views.get(grid);
-  if (!view) views.set(grid, (view = reactive<GridView>({ search: '', filters: {}, sort: null })));
+  if (!view) views.set(grid, (view = reactive<GridView>({ search: '', filters: {}, sort: null, asText: false })));
   return view;
 }
