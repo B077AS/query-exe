@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import {
-  acceptCompletion, autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap, type Completion, type CompletionContext, type CompletionResult,
+  acceptCompletion, autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap,
 } from '@codemirror/autocomplete';
 import { defaultKeymap, history, historyKeymap, indentWithTab, selectAll as cmSelectAll, toggleComment } from '@codemirror/commands';
-import { MariaSQL, MSSQL, MySQL, PostgreSQL, SQLite, StandardSQL, sql } from '@codemirror/lang-sql';
-import { bracketMatching, indentOnInput, syntaxHighlighting } from '@codemirror/language';
+import { MariaSQL, MSSQL, MySQL, PostgreSQL, SQLite, StandardSQL, type SQLDialect } from '@codemirror/lang-sql';
+import { bracketMatching, indentOnInput, LanguageSupport, syntaxHighlighting } from '@codemirror/language';
 import {
   closeSearchPanel, findNext, findPrevious, getSearchQuery, highlightSelectionMatches, openSearchPanel, replaceAll, replaceNext, search, SearchQuery, setSearchQuery,
 } from '@codemirror/search';
@@ -12,12 +12,16 @@ import { Compartment, EditorState, StateEffect, StateField } from '@codemirror/s
 import { Decoration, drawSelection, EditorView, keymap, lineNumbers, type DecorationSet } from '@codemirror/view';
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { highlight } from '../highlight';
+import { sqlCompletions } from '../sql/completion';
+import type { CatalogTable } from '../sql/context';
+import { tableLinks } from '../sql/tableLink';
 import type { RunRequest } from '../store';
 
 const props = defineProps<{
   modelValue: string;
   engine: string;
-  schema: Record<string, string[]>;
+  /** The tables and views of the connection, for suggestions and Ctrl+click. */
+  catalog: CatalogTable[];
   fontSize: number;
   wordWrap: boolean;
   errorRange: { from: number; to: number } | null;
@@ -28,6 +32,8 @@ const emit = defineEmits<{
   save: [];
   format: [];
   find: [];
+  /** A table was Ctrl+clicked. */
+  inspect: [table: CatalogTable];
 }>();
 
 const host = ref<HTMLDivElement>();
@@ -38,51 +44,10 @@ const sizing = new Compartment();
 
 const dialects = { PostgreSQL, MySQL, MariaDB: MariaSQL, SQLServer: MSSQL, SQLite, H2: StandardSQL } as const;
 
-function languageFor(): ReturnType<typeof sql> {
-  const dialect = dialects[props.engine as keyof typeof dialects] ?? StandardSQL;
-  return sql({ dialect, schema: props.schema, upperCaseKeywords: true });
-}
-
-/** An identifier written the way the engine wants it when a plain name would not do (spaces, capitals on PostgreSQL, ...). */
-function quoted(name: string): string {
-  const plain = props.engine === 'PostgreSQL' ? /^[a-z_][a-z\d_$]*$/ : /^[A-Za-z_][\w$]*$/;
-  if (plain.test(name)) return name;
-  if (props.engine === 'MySQL' || props.engine === 'MariaDB') return '`' + name.replace(/`/g, '``') + '`';
-  if (props.engine === 'SQLServer') return '[' + name.replace(/]/g, ']]') + ']';
-  return '"' + name.replace(/"/g, '""') + '"';
-}
-
-const TABLE_REF = /\b(?:from|join|update|into)\s+((?:(?:[`"]|\[)?[\w$]+(?:[`"]|\])?\.)*(?:[`"]|\[)?[\w$]+(?:[`"]|\])?)/gi;
-
-/**
- * Columns of the tables the statement around the caret reads or writes (FROM, JOIN, UPDATE, INSERT INTO), offered wherever a
- * column fits: the SELECT list, WHERE, ON, ORDER BY... The SQL language alone only completes columns after `table.` or `alias.`.
- */
-function columnSource(context: CompletionContext): CompletionResult | null {
-  const word = context.matchBefore(/[\w$]*/);
-  if (!word || (word.from === word.to && !context.explicit)) return null;
-  const doc = context.state.doc.toString();
-  const start = word.from === 0 ? 0 : doc.lastIndexOf(';', word.from - 1) + 1;
-  const semicolon = doc.indexOf(';', word.to);
-  const statement = doc.slice(start, semicolon < 0 ? doc.length : semicolon);
-  const before = doc.slice(start, word.from);
-  // after a dot the language completes the qualified name; after FROM/JOIN/INTO/UPDATE a table is wanted, not a column
-  if (/\.\s*$/.test(before) || /\b(?:from|join|into|update|table)\s+$/i.test(before)) return null;
-
-  const schema = props.schema;
-  const keys = Object.keys(schema);
-  const options: Completion[] = [];
-  const seen = new Set<string>();
-  for (const match of statement.matchAll(TABLE_REF)) {
-    const ref = match[1].replace(/[`"[\]]/g, '').toLowerCase();
-    if (seen.has(ref)) continue;
-    seen.add(ref);
-    const key = keys.find((k) => k.toLowerCase() === ref) ?? keys.find((k) => k.toLowerCase().endsWith('.' + ref.split('.').pop()!));
-    if (!key) continue;
-    for (const column of schema[key]) options.push({ label: column, apply: quoted(column), type: 'property', detail: key.split('.').pop(), boost: 2 });
-  }
-  return options.length > 0 ? { from: word.from, options, validFor: /^[\w$]*$/ } : null;
-}
+const dialect = (): SQLDialect => dialects[props.engine as keyof typeof dialects] ?? StandardSQL;
+/** The language alone, without lang-sql's own suggestions: they do not look at where the caret is. */
+const languageFor = (): LanguageSupport => new LanguageSupport(dialect().language);
+const completions = sqlCompletions(dialect, () => props.engine, () => props.catalog);
 
 const setError = StateEffect.define<{ from: number; to: number } | null>();
 const errorField = StateField.define<DecorationSet>({
@@ -274,7 +239,8 @@ onMounted(() => {
         search({ top: true, createPanel: () => ({ dom: Object.assign(document.createElement('div'), { hidden: true }) }) }),
         syntaxHighlighting(highlight), theme, errorField,
         language.of(languageFor()),
-        EditorState.languageData.of(() => [{ autocomplete: columnSource }]),
+        EditorState.languageData.of(() => [{ autocomplete: completions }]),
+        tableLinks(() => props.engine, () => props.catalog, (table) => emit('inspect', table)),
         wrapping.of(props.wordWrap ? EditorView.lineWrapping : []),
         sizing.of(EditorView.theme({ '.cm-scroller': { fontSize: props.fontSize + 'px' } })),
         keymap.of([
@@ -306,7 +272,7 @@ onBeforeUnmount(() => view?.destroy());
 watch(() => props.modelValue, (value) => {
   if (view && value !== view.state.doc.toString()) setText(value);
 });
-watch(() => [props.engine, props.schema], () => view?.dispatch({ effects: language.reconfigure(languageFor()) }), { deep: false });
+watch(() => props.engine, () => view?.dispatch({ effects: language.reconfigure(languageFor()) }));
 watch(() => props.wordWrap, (on) => view?.dispatch({ effects: wrapping.reconfigure(on ? EditorView.lineWrapping : []) }));
 watch(() => props.fontSize, (size) => view?.dispatch({ effects: sizing.reconfigure(EditorView.theme({ '.cm-scroller': { fontSize: size + 'px' } })) }));
 watch(() => props.errorRange, (range) => view?.dispatch({ effects: setError.of(range) }));

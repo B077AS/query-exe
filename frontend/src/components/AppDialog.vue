@@ -6,13 +6,24 @@ import Icon from './Icon.vue';
 // A modal dialog: a title bar, a scrolling body and an optional footer. Closing (X, Escape, click outside) emits `close`.
 withDefaults(defineProps<{ title: string; width?: number; closable?: boolean; flush?: boolean }>(), { width: 520, closable: true, flush: false });
 const emit = defineEmits<{ close: [] }>();
+
+/**
+ * A dialog opens with the focus on the field that asks for it, else on the dialog itself. Left alone it goes to the first
+ * control, the close button, which then wears the focus ring as if it were selected.
+ */
+function onOpenFocus(event: Event): void {
+  event.preventDefault();
+  const dialog = event.target as HTMLElement;
+  // a field may have taken it already
+  if (!dialog.contains(document.activeElement)) (dialog.querySelector<HTMLElement>('[autofocus]') ?? dialog).focus();
+}
 </script>
 
 <template>
   <DialogRoot :open="true" @update:open="(open: boolean) => !open && emit('close')">
     <DialogPortal>
       <DialogOverlay class="scrim" />
-      <DialogContent class="dlg" :style="{ width: width + 'px' }" @interact-outside="(e: Event) => closable || e.preventDefault()"
+      <DialogContent class="dlg" :style="{ width: width + 'px' }" @open-auto-focus="onOpenFocus" @interact-outside="(e: Event) => closable || e.preventDefault()"
         @escape-key-down="(e: Event) => closable || e.preventDefault()">
         <div class="dlg-head">
           <slot name="icon" />

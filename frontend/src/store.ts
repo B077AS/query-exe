@@ -10,9 +10,11 @@ import {
   type QueryFinishedEvent,
   type QueryResultEvent,
   type RecentFile,
+  type SavedTabs,
   type SchemaTree,
   type TreeContainer,
 } from './api';
+import { flushDrafts, startAutosave } from './drafts';
 import { answerConfirm, answerTransaction, askTransaction, confirm, confirmState, fail, prefs, toast, txAsk } from './ui';
 
 // The application state: saved connections, the open connections ("sessions": their tree and current database), the query
@@ -100,6 +102,8 @@ const pageId = Math.random().toString(36).slice(2, 8);
 let tabCounter = 1;
 let resultKey = 1;
 const queryCounters: Record<string, number> = {};
+/** The blank tab that connecting made by itself: a file opened right after takes its place. */
+let autoTab: string | null = null;
 
 export const infoOf = (connectionId: string): ConnectionInfo | undefined => app.connections.find((c) => c.id === connectionId);
 
@@ -170,7 +174,7 @@ export async function connect(info: ConnectionInfo, password?: string, remember?
   }
 }
 
-function openSession(info: ConnectionInfo): void {
+function openSession(info: ConnectionInfo, showTab = true): void {
   let session = app.sessions[info.id];
   if (!session) {
     session = { connectionId: info.id, info, tree: null, loadingTree: false, current: null };
@@ -181,8 +185,19 @@ function openSession(info: ConnectionInfo): void {
   app.selected = info.id;
   if (prefs.treeMode === 'focus') app.focused = info.id;
   void loadTree(session);
-  // the first connection of a fresh window gets a query tab to write in
-  if (app.tabs.length === 0) newTab(info.id);
+  if (showTab) showTabFor(info.id);
+}
+
+/**
+ * The first open connection gets a tab in front to write in: the one in front already, else one it has from before, else a
+ * new one. While another open connection has tabs, they stay as they are.
+ */
+function showTabFor(connectionId: string): void {
+  if (activeTab()?.connectionId === connectionId) return;
+  if (app.tabs.some((t) => t.connectionId !== connectionId && app.sessions[t.connectionId])) return;
+  const own = app.tabs.find((t) => t.connectionId === connectionId);
+  if (own) app.activeTab = own.id;
+  else autoTab = newTab(connectionId).id;
 }
 
 /** The latest load started per connection: an older one that finishes late must not overwrite a newer result. */
@@ -225,9 +240,11 @@ function replaceContainer(session: Session, fresh: TreeContainer): void {
 /** After a crash or a reload Java still holds the open connections: shows them again. */
 export function restoreSessions(): void {
   const open = app.connections.filter((c) => c.connected);
-  open.forEach(openSession);
+  open.forEach((info) => openSession(info, false));
+  if (app.tabs.length === 0 && open.length > 0) newTab(open[0].id);
+  app.selected = activeTab()?.connectionId ?? app.selected;
   toast('info', 'The window was reloaded',
-    `${open.length > 0 ? 'Open connections were kept. ' : ''}Unsaved changes are gone and open transactions were rolled back.`);
+    `${open.length > 0 ? 'Open connections were kept. ' : ''}Unapplied result changes are gone and open transactions were rolled back.`);
 }
 
 export async function disconnect(id: string): Promise<void> {
@@ -257,14 +274,13 @@ export async function selectContainer(session: Session, name: string): Promise<v
 
 // ---- tabs ---------------------------------------------------------------------------------------------------------
 
-export function newTab(connectionId: string, text = '', title?: string, path: string | null = null): QueryTab {
-  queryCounters[connectionId] = (queryCounters[connectionId] ?? 0) + 1;
-  const tab: QueryTab = {
+function blankTab(connectionId: string, title: string, text: string, savedText: string, path: string | null): QueryTab {
+  return {
     id: `t${pageId}-${tabCounter++}`,
     connectionId,
-    title: title ?? `Query ${queryCounters[connectionId]}`,
+    title,
     text,
-    savedText: path ? text : '',
+    savedText,
     path,
     running: false,
     items: [],
@@ -275,6 +291,11 @@ export function newTab(connectionId: string, text = '', title?: string, path: st
     ran: false,
     tx: { manual: false, pending: 0 },
   };
+}
+
+export function newTab(connectionId: string, text = '', title?: string, path: string | null = null): QueryTab {
+  queryCounters[connectionId] = (queryCounters[connectionId] ?? 0) + 1;
+  const tab = blankTab(connectionId, title ?? `Query ${queryCounters[connectionId]}`, text, path ? text : '', path);
   app.tabs.push(tab);
   app.activeTab = tab.id;
   app.selected = connectionId;
@@ -387,6 +408,41 @@ function onFinished(event: QueryFinishedEvent): void {
   }
 }
 
+// ---- remembered tabs ----------------------------------------------------------------------------------------------
+
+function savedTabs(): SavedTabs {
+  return {
+    tabs: app.tabs.map((t) => ({ connectionId: t.connectionId, title: t.title, text: t.text, savedText: t.savedText === t.text ? null : t.savedText, path: t.path })),
+    active: app.tabs.findIndex((t) => t.id === app.activeTab),
+  };
+}
+
+/**
+ * Brings back the tabs of last time (their connections stay closed until the user opens them) and starts autosaving. When
+ * they cannot be read, nothing is saved either, so what is on disk is not overwritten. Call after loadConnections.
+ */
+export async function restoreTabs(): Promise<void> {
+  let saved: SavedTabs;
+  try {
+    saved = await api.loadTabs();
+  } catch (e) {
+    fail('Could not restore the tabs', e);
+    return;
+  }
+  saved.tabs.forEach((s, index) => {
+    // an empty tab of a connection that was deleted since has nothing to keep
+    if (!infoOf(s.connectionId) && s.text.trim() === '' && !s.path) return;
+    const tab = blankTab(s.connectionId, s.title, s.text, s.savedText ?? s.text, s.path ?? null);
+    app.tabs.push(tab);
+    if (index === saved.active) app.activeTab = tab.id;
+    const number = /^Query (\d+)$/.exec(s.title);
+    if (number) queryCounters[s.connectionId] = Math.max(queryCounters[s.connectionId] ?? 0, Number(number[1]));
+  });
+  app.activeTab ??= app.tabs[0]?.id ?? null;
+  app.selected = activeTab()?.connectionId ?? null;
+  startAutosave(savedTabs);
+}
+
 // ---- transactions -------------------------------------------------------------------------------------------------
 
 const plural = (n: number): string => `${n} statement${n === 1 ? '' : 's'}`;
@@ -454,10 +510,12 @@ async function mayQuit(): Promise<boolean> {
   // a question that was already open gives way to this one
   if (confirmState.open) answerConfirm(false);
   if (txAsk.open) answerTransaction(null);
+  // unsaved SQL comes back at the next start, so it is only at stake when the autosave did not work
+  const kept = await flushDrafts();
   const lines: string[] = [];
   for (const tab of app.tabs) {
     const reasons: string[] = [];
-    if (isDirty(tab)) reasons.push('not saved');
+    if (!kept && isDirty(tab)) reasons.push('not saved');
     if (unapplied(tab) > 0) reasons.push('result changes not applied');
     if (tab.running) reasons.push('still running, will be stopped');
     if (reasons.length > 0) lines.push(`  ${tab.title}: ${reasons.join(', ')}`);
@@ -566,7 +624,8 @@ export async function openFileOnConnection(connectionId: string): Promise<void> 
 
 export function addFileTab(connectionId: string, path: string, name: string, text: string, replaceBlank = true): void {
   // an untouched blank tab is replaced by the file rather than left next to it
-  const blank = replaceBlank && app.tabs.length === 1 && app.tabs[0].text.trim() === '' && !app.tabs[0].path ? app.tabs[0] : null;
+  const untouched = app.tabs.find((t) => t.id === autoTab) ?? (app.tabs.length === 1 ? app.tabs[0] : null);
+  const blank = replaceBlank && untouched && untouched.text.trim() === '' && !untouched.path ? untouched : null;
   newTab(connectionId, text, name, path);
   if (blank) closeTab(blank.id);
 }

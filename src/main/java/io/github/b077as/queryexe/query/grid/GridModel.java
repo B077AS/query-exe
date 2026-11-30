@@ -11,6 +11,7 @@ import java.sql.Types;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
@@ -25,6 +26,7 @@ import java.util.UUID;
 
 import io.github.b077as.queryexe.connection.ConnectionProfile;
 import io.github.b077as.queryexe.query.QueryData;
+import io.github.b077as.queryexe.query.TextTable;
 import io.github.b077as.queryexe.query.RowTarget;
 import io.github.b077as.queryexe.query.ChangeApplier;
 
@@ -884,7 +886,10 @@ public class GridModel implements RowTarget {
         return connectionObject.dialect().generateRowInsertScript(Arrays.asList(row.text), this);
     }
 
-    /** The shown texts of the given rows (or all, when {@code rowIds} is null), for copy and export. */
+    /**
+     * The shown texts of the given rows in the order given (the one on screen, which may be sorted), or of all rows when
+     * {@code rowIds} is null, for copy and export.
+     */
     public synchronized List<String[]> texts(List<Integer> rowIds) {
         List<String[]> out = new ArrayList<>();
         if (rowIds == null) {
@@ -892,14 +897,42 @@ public class GridModel implements RowTarget {
                 out.add(row.text.clone());
             }
         } else {
-            Set<Integer> wanted = new HashSet<>(rowIds);
+            Map<Integer, Row> byId = new HashMap<>();
             for (Row row : rows) {
-                if (wanted.contains(row.id)) {
+                byId.put(row.id, row);
+            }
+            for (int rowId : rowIds) {
+                Row row = byId.get(rowId);
+                if (row != null) {
                     out.add(row.text.clone());
                 }
             }
         }
         return out;
+    }
+
+    /** The given rows (all of them when {@code rowIds} is null) drawn as a command line client would print them. */
+    public synchronized String textTable(List<Integer> rowIds, TextTable.Style style) {
+        Map<Integer, Row> byId = new LinkedHashMap<>();
+        for (Row row : rows) {
+            byId.put(row.id, row);
+        }
+        List<String[]> values = new ArrayList<>();
+        for (Integer rowId : rowIds == null ? byId.keySet() : rowIds) {
+            Row row = byId.get(rowId);
+            if (row == null) {
+                continue;
+            }
+            String[] text = row.text.clone();
+            for (int i = 0; i < text.length; i++) {
+                // the grid only says how many bytes there are; here they are written out
+                if (row.original[i] instanceof byte[] bytes) {
+                    text[i] = TextTable.binary(bytes, style);
+                }
+            }
+            values.add(text);
+        }
+        return TextTable.render(columnLabels(), columns.stream().map(Column::isNumeric).toList(), values, style, executionTime);
     }
 
     public synchronized List<String> columnLabels() {

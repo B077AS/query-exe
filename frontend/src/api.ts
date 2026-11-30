@@ -218,6 +218,9 @@ export interface GridPatch {
   focusRow: number;
 }
 
+/** How a result printed as text is drawn. */
+export type TextStyle = 'mysql' | 'psql' | 'box';
+
 export type QueryResultEvent =
   | { tabId: string; runId: string; index: number; sql: string; kind: 'grid'; grid: GridSnapshot }
   | { tabId: string; runId: string; index: number; sql: string; kind: 'count'; count: number; millis: number }
@@ -321,6 +324,23 @@ export interface TableDraft {
   renames: Record<string, string>;
 }
 
+// ---- remembered tabs ---------------------------------------------------------------------------------------------
+
+export interface SavedTab {
+  connectionId: string;
+  title: string;
+  text: string;
+  /** What counts as saved; null or absent when it equals `text`. */
+  savedText?: string | null;
+  path?: string | null;
+}
+
+export interface SavedTabs {
+  tabs: SavedTab[];
+  /** The position of the tab in front, -1 when there is none. */
+  active: number;
+}
+
 // ---- execution plans ------------------------------------------------------------------------------------------------
 
 export interface PlanNode {
@@ -351,7 +371,7 @@ export interface Plan {
 
 export const api = {
   setBusy: (busy: boolean) => call<{ ok: boolean }>('window.setBusy', { busy }),
-  appInfo: () => call<{ version: string; os: string; java: string }>('app.info'),
+  appInfo: () => call<{ version: string; os: string; java: string; jolt: string }>('app.info'),
   /** The first call of a page; `reloaded` when it replaces an earlier one (after a crash or a reload). */
   attach: () => call<{ reloaded: boolean }>('window.attach'),
   windowReady: () => call<{ ok: boolean }>('window.ready'),
@@ -398,6 +418,9 @@ export const api = {
   monitorSample: (connectionId: string, tables: boolean) => call<MonitorSample>('monitor.sample', { connectionId, tables }),
   monitorClose: (connectionId: string) => call<{ ok: boolean }>('monitor.close', { connectionId }),
   diagram: (connectionId: string, container: string) => call<DiagramData>('schema.diagram', { connectionId, container }),
+  /** `content` is the SVG text, or the PNG as base64. */
+  saveDiagram: (format: 'png' | 'svg', name: string, content: string) =>
+    call<{ path?: string; cancelled?: boolean }>('diagram.save', { format, name, content }),
   columnInfo: (connectionId: string, container: string, table: string, column: string) =>
     call<ColumnDetails>('schema.columnInfo', { connectionId, container, table, column }),
   createContainer: (connectionId: string, name: string) => call<{ ok: boolean }>('schema.createContainer', { connectionId, name }),
@@ -429,9 +452,13 @@ export const api = {
   gridRevert: (gridId: string) => call<GridSnapshot>('grid.revert', { gridId }),
   gridApply: (gridId: string) => call<GridSnapshot>('grid.apply', { gridId }),
   gridRowScript: (gridId: string, row: number) => call<{ sql: string }>('grid.rowScript', { gridId, row }),
+  gridTextTable: (gridId: string, style: TextStyle, rows: number[]) => call<{ text: string }>('grid.textTable', { gridId, style, rows }),
   gridExport: (gridId: string, format: 'csv' | 'json' | 'xml', rows?: number[]) =>
     call<{ path?: string; cancelled?: boolean }>('grid.export', rows ? { gridId, format, rows } : { gridId, format }),
   gridCopy: (gridId: string, rows?: number[]) => call<{ text: string }>('grid.copy', rows ? { gridId, rows } : { gridId }),
+
+  loadTabs: () => call<SavedTabs>('tabs.load'),
+  saveTabs: (tabs: SavedTabs) => call<{ ok: boolean }>('tabs.save', { ...tabs }),
 
   openFile: (connectionId?: string) => call<OpenedFile>('file.open', { connectionId: connectionId ?? '' }),
   openPath: (path: string, connectionId?: string) => call<OpenedFile>('file.openPath', { path, connectionId: connectionId ?? '' }),

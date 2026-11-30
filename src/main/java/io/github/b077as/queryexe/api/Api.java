@@ -32,7 +32,9 @@ public class Api {
     public void register() {
         new ConnectionApi(workspace, chooser).register(rpc);
         new SchemaApi().register(rpc);
+        new DiagramApi(chooser).register(rpc);
         new MonitorApi().register(rpc);
         new QueryApi(workspace, chooser).register(rpc);
+        new TabsApi().register(rpc);
     }
 }

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {
-  mdiChevronDown, mdiChevronRight, mdiCodeBraces, mdiCollapseAllOutline, mdiContentCopy, mdiDatabase, mdiDatabaseOutline, mdiDatabasePlusOutline,
+  mdiChevronDown, mdiChevronRight, mdiScriptTextOutline, mdiCollapseAllOutline, mdiContentCopy, mdiDatabase, mdiDatabaseOutline, mdiDatabasePlusOutline,
   mdiDeleteOutline, mdiFlashOutline, mdiFolderOutline, mdiFolderPlusOutline, mdiFormatListNumbered, mdiInformationOutline, mdiKeyVariant, mdiLanConnect,
   mdiLanDisconnect, mdiLinkVariant, mdiMagnify, mdiPencilOutline, mdiPin, mdiPinOutline, mdiPlay, mdiPlus, mdiRefresh, mdiSortAscending, mdiTable, mdiTableSearch, mdiFilePlusOutline,
   mdiTableColumn, mdiSortAlphabeticalAscending, mdiViewAgendaOutline, mdiPaletteOutline, mdiTableMultiple, mdiTablePlus, mdiEyeOutline, mdiClose, mdiArrowLeft, mdiServerNetwork, mdiFolderOpenOutline, mdiGraphOutline, mdiChartLine,
@@ -532,9 +532,9 @@ function dragEnd(): void {
           </ContextMenuContent>
           <ContextMenuContent v-else-if="ctx.kind === 'table'" class="menu">
             <ContextMenuItem class="menu-item" @select="openTable(sessionOf(ctx)!, ctx.container!, ctx.table!)"><Icon :path="mdiTableSearch" /> Quick Select (100 rows)</ContextMenuItem>
-            <ContextMenuItem class="menu-item" @select="openScript(sessionOf(ctx)!, ctx.container!, ctx.table!, 'select')"><Icon :path="mdiCodeBraces" /> Script: SELECT</ContextMenuItem>
-            <ContextMenuItem class="menu-item" @select="openScript(sessionOf(ctx)!, ctx.container!, ctx.table!, 'insert')"><Icon :path="mdiCodeBraces" /> Script: INSERT</ContextMenuItem>
-            <ContextMenuItem class="menu-item" @select="openScript(sessionOf(ctx)!, ctx.container!, ctx.table!, 'create')"><Icon :path="mdiCodeBraces" /> Script: CREATE</ContextMenuItem>
+            <ContextMenuItem class="menu-item" @select="openScript(sessionOf(ctx)!, ctx.container!, ctx.table!, 'select')"><Icon :path="mdiScriptTextOutline" /> Script: SELECT</ContextMenuItem>
+            <ContextMenuItem class="menu-item" @select="openScript(sessionOf(ctx)!, ctx.container!, ctx.table!, 'insert')"><Icon :path="mdiScriptTextOutline" /> Script: INSERT</ContextMenuItem>
+            <ContextMenuItem class="menu-item" @select="openScript(sessionOf(ctx)!, ctx.container!, ctx.table!, 'create')"><Icon :path="mdiScriptTextOutline" /> Script: CREATE</ContextMenuItem>
             <ContextMenuSeparator class="menu-sep" />
             <ContextMenuItem class="menu-item" @select="dialogs.tableInfo = { connectionId: ctx.connectionId!, container: ctx.container!, table: ctx.table! }"><Icon :path="mdiInformationOutline" /> Properties</ContextMenuItem>
             <ContextMenuItem class="menu-item" @select="dialogs.tableEditor = { connectionId: ctx.connectionId!, container: ctx.container!, table: ctx.table }"><Icon :path="mdiPencilOutline" /> Edit table</ContextMenuItem>
@@ -544,7 +544,7 @@ function dragEnd(): void {
           </ContextMenuContent>
           <ContextMenuContent v-else-if="ctx.kind === 'view'" class="menu">
             <ContextMenuItem class="menu-item" @select="openTable(sessionOf(ctx)!, ctx.container!, ctx.table!)"><Icon :path="mdiTableSearch" /> Quick Select (100 rows)</ContextMenuItem>
-            <ContextMenuItem class="menu-item" @select="openScript(sessionOf(ctx)!, ctx.container!, ctx.table!, 'select')"><Icon :path="mdiCodeBraces" /> Script: SELECT</ContextMenuItem>
+            <ContextMenuItem class="menu-item" @select="openScript(sessionOf(ctx)!, ctx.container!, ctx.table!, 'select')"><Icon :path="mdiScriptTextOutline" /> Script: SELECT</ContextMenuItem>
             <ContextMenuItem class="menu-item" @select="copyText(ctx.table!)"><Icon :path="mdiContentCopy" /> Copy name</ContextMenuItem>
           </ContextMenuContent>
           <ContextMenuContent v-else-if="ctx.kind === 'column'" class="menu">

@@ -19,15 +19,15 @@ import ExplainDialog from './components/ExplainDialog.vue';
 import SettingsDialog from './components/SettingsDialog.vue';
 import TableEditor from './components/TableEditor.vue';
 import TableInfoDialog from './components/TableInfoDialog.vue';
-import Toasts from './components/Toasts.vue';
 import Workspace from './components/Workspace.vue';
-import { app, dialogs, initStore, loadConnections, restoreSessions } from './store';
+import { app, dialogs, initStore, loadConnections, restoreSessions, restoreTabs } from './store';
 
 onMounted(async () => {
   initStore();
   // before anything else: Java drops what an earlier page (before a crash or a reload) left behind
   const reloaded = await api.attach().then((r) => r.reloaded).catch(() => false);
   await loadConnections();
+  await restoreTabs();
   if (reloaded) restoreSessions();
   app.ready = true;
   // The content is rendered: now the window may appear. A short timeout rather than requestAnimationFrame, because the window
@@ -59,5 +59,4 @@ onMounted(async () => {
   <FolderDialog />
   <ConfirmDialog />
   <TransactionDialog />
-  <Toasts />
 </template>

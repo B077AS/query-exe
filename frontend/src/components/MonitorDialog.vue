@@ -105,22 +105,65 @@ const views = computed(() => [
 
 // ---- overview ----------------------------------------------------------------------------------------------------------
 
+const number = (v: number): string => v.toLocaleString(undefined, { maximumFractionDigits: 1 });
+
 const current = (key: string): number | null => {
   const list = history[key];
   return list && list.length ? list[list.length - 1] : null;
 };
 
-const tiles = computed(() =>
-  metrics.value.filter((m) => m.headline).map((m) => {
-    const unit = m.chart ? charts.value.find((c) => c.id === m.chart)?.unit ?? '' : m.unit;
-    const value = current(m.key);
+/** The headline numbers. A connection count and its limit become one "used" figure with a meter. */
+const tiles = computed(() => {
+  const limit = current('max_connections');
+  const used = metrics.value.find((m) => m.key === 'total' || m.key === 'Threads_connected');
+  const meter = used && limit ? used.key : null;
+  return metrics.value
+    .filter((m) => m.headline && !(meter && m.key === 'max_connections'))
+    .map((m) => {
+      const unit = m.chart ? charts.value.find((c) => c.id === m.chart)?.unit ?? '' : m.unit;
+      const value = current(m.key);
+      const text = value === null ? '—' : number(value) + (unit === 's' ? ' s' : '');
+      const full = m.key === meter && value !== null;
+      return {
+        key: m.key,
+        label: full ? 'Connections used' : m.label,
+        text: full ? `${text} / ${number(limit!)}` : text,
+        share: full ? Math.min(100, (value / limit!) * 100) : null,
+        warn: value !== null && value > 0 && /waiting|blocked/i.test(m.label),
+      };
+    });
+});
+
+// ---- the status line ---------------------------------------------------------------------------------------------------
+
+/** Whether anyone is blocked, in words: from the lock list, or from the engine's counter when the list cannot be read. */
+const status = computed<{ level: 'ok' | 'warn' | 'error' | 'unknown'; text: string; detail: string; locks: boolean }>(() => {
+  if (problem.value) return { level: 'error', text: problem.value, detail: '', locks: false };
+  const { columns, rows, note } = locks.value;
+  // the first column is the waiting session; one that waits for several others has a row for each
+  const listed = new Set(rows.map((r) => r[0])).size;
+  const counter = metrics.value.find((m) => /waiting|blocked/i.test(m.label));
+  const counted = counter ? current(counter.key) : null;
+  const waiting = listed || counted || 0;
+  if (waiting > 0) {
+    const column = columns.indexOf('waiting_seconds');
+    const longest = column < 0 ? 0 : Math.max(0, ...rows.map((r) => Number(r[column] ?? 0)));
     return {
-      key: m.key,
-      label: m.label,
-      text: value === null ? '—' : value.toLocaleString(undefined, { maximumFractionDigits: 1 }) + (unit === 's' ? ' s' : ''),
-      warn: value !== null && value > 0 && /waiting|blocked/i.test(m.label),
+      level: 'warn',
+      text: waiting === 1 ? '1 session is waiting for a lock' : `${waiting} sessions are waiting for a lock`,
+      detail: longest > 0 ? `longest ${number(longest)} s` : '',
+      locks: true,
     };
-  }));
+  }
+  if (note && counted === null) return { level: 'unknown', text: 'Lock information is not available', detail: '', locks: true };
+  return { level: 'ok', text: 'No sessions are waiting for a lock', detail: '', locks: false };
+});
+
+/** How much time the charts hold at the chosen interval. */
+const chartSpan = computed(() => {
+  const seconds = CAPACITY * Number(interval.value);
+  return seconds < 120 ? `${seconds} s` : `${Math.round(seconds / 60)} min`;
+});
 
 const cards = computed(() =>
   charts.value.map((c) => ({
@@ -162,32 +205,37 @@ const isQuery = (column: string): boolean => column === 'query' || column.endsWi
         </div>
 
         <template v-else>
-          <div class="head">
-            <h3>{{ views.find((v) => v.value === tab)?.label }}</h3>
-            <span v-if="problem" class="problem selectable" :title="problem"><Icon :path="mdiAlertOutline" :size="14" /> {{ problem }}</span>
+          <!-- on every view: is anything wrong, and how often to look -->
+          <div class="status">
+            <i class="state" :class="status.level" />
+            <span class="what selectable" :title="status.text">{{ status.text }}</span>
+            <span v-if="status.detail" class="hint">{{ status.detail }}</span>
+            <button v-if="status.locks && tab !== 'locks'" class="btn sm" @click="tab = 'locks'">Show locks</button>
             <span class="sp" />
-            <input v-if="tab === 'sessions'" v-model="filter" class="input find" placeholder="Filter…" spellcheck="false" />
-            <button class="btn" :title="paused ? 'Resume' : 'Pause'" @click="togglePause"><Icon :path="paused ? mdiPlay : mdiPause" /> {{ paused ? 'Resume' : 'Pause' }}</button>
+            <input v-if="tab === 'sessions'" v-model="filter" class="input find" placeholder="Filter sessions…" spellcheck="false" />
+            <span class="hint">Refresh every</span>
             <Seg v-model="interval" :options="intervals" @update:model-value="schedule" />
+            <button class="btn" @click="togglePause"><Icon :path="paused ? mdiPlay : mdiPause" /> {{ paused ? 'Resume' : 'Pause' }}</button>
           </div>
 
           <!-- overview: the headline numbers, then one chart per group of metrics -->
-          <div v-show="tab === 'overview'" class="scroll">
-            <div class="tiles">
-              <div v-for="t in tiles" :key="t.key" class="tile" :class="{ warn: t.warn }">
-                <div class="tl">{{ t.label }}<Icon v-if="t.warn" :path="mdiAlertOutline" :size="13" /></div>
-                <div class="tv mono">{{ t.text }}</div>
+          <div v-show="tab === 'overview'" class="overview">
+            <div class="strip">
+              <div v-for="t in tiles" :key="t.key" class="figure" :class="{ warn: t.warn, wide: t.share !== null }">
+                <div class="fl" :title="t.label">{{ t.label }}</div>
+                <div class="fv">
+                  <span class="mono">{{ t.text }}</span>
+                  <span v-if="t.share !== null" class="meter"><i :style="{ width: t.share + '%' }" /></span>
+                </div>
               </div>
             </div>
-            <div class="cards">
-              <div v-for="c in cards" :key="c.chart.id" class="card">
-                <MonitorChart :title="c.chart.title" :unit="c.chart.unit" :capacity="CAPACITY" :times="times" :series="c.series" />
-              </div>
+            <div class="charts">
+              <MonitorChart v-for="c in cards" :key="c.chart.id" class="cell" :title="c.chart.title" :unit="c.chart.unit" :capacity="CAPACITY" :times="times" :series="c.series" />
             </div>
           </div>
 
           <!-- sessions -->
-          <div v-show="tab === 'sessions'" class="scroll box">
+          <div v-show="tab === 'sessions'" class="scroll">
             <p v-if="sessions.note" class="note selectable"><Icon :path="mdiAlertOutline" :size="14" /> {{ sessions.note }}</p>
             <table v-else-if="shownSessions.length" class="dgrid trunc">
               <thead><tr><th class="g">#</th><th v-for="c in sessions.columns" :key="c">{{ pretty(c) }}</th></tr></thead>
@@ -202,7 +250,7 @@ const isQuery = (column: string): boolean => column === 'query' || column.endsWi
           </div>
 
           <!-- locks: who waits for whom -->
-          <div v-show="tab === 'locks'" class="scroll box">
+          <div v-show="tab === 'locks'" class="scroll">
             <p v-if="locks.note" class="note selectable"><Icon :path="mdiAlertOutline" :size="14" /> {{ locks.note }}</p>
             <table v-else-if="locks.rows.length" class="dgrid trunc">
               <thead><tr><th class="g">#</th><th v-for="c in locks.columns" :key="c">{{ pretty(c) }}</th></tr></thead>
@@ -220,7 +268,7 @@ const isQuery = (column: string): boolean => column === 'query' || column.endsWi
     </div>
 
     <template #footer>
-      <span class="hint">{{ paused ? 'Paused' : `Updates every ${interval} s` }}<template v-if="times.length"><i class="vsep" />{{ times.length }} samples</template></span>
+      <span class="hint">{{ paused ? 'Paused' : `Updates every ${interval} s` }}<i class="vsep" />charts hold the last {{ chartSpan }}</span>
       <span class="sp" />
       <button class="btn primary" @click="dialogs.monitor = null">Close</button>
     </template>
@@ -229,25 +277,35 @@ const isQuery = (column: string): boolean => column === 'query' || column.endsWi
 
 <style scoped>
 .monitor { display: grid; grid-template-columns: 190px 1fr; height: 640px; min-height: 0; }
-.page { padding: 20px 26px; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 14px; }
-.head { display: flex; align-items: center; gap: 10px; }
-.head h3 { font-size: 18px; font-weight: 600; margin: 0; }
+.page { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.status { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--border); }
+.state { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--text-3); }
+.state.ok { background: var(--ok); }
+.state.warn { background: var(--warn); }
+.state.error { background: var(--danger); }
+.what { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.status .hint { white-space: nowrap; }
 .sp { flex: 1; }
-.find { width: 200px; }
+.find { width: 180px; }
 .count { margin-left: auto; font-size: 11px; color: var(--text-3); }
 .count.warn { color: var(--warn); font-weight: 600; }
-.problem { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--danger); max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--text-3); text-align: center; padding: 0 40px; }
 .scroll { flex: 1; min-height: 0; overflow: auto; }
-.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
-.tile { border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 9px 12px; background: var(--bg); }
-.tile.warn { border-color: var(--warn); }
-.tl { display: flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--text-2); }
-.tile.warn .tl { color: var(--warn); }
-.tv { font-size: 20px; font-weight: 600; margin-top: 2px; }
-.cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.card { border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 12px 14px 8px; background: var(--bg); }
-.box { border: 1px solid var(--border); border-radius: var(--radius); }
+.overview { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+/* one row of numbers, divided by hairlines */
+.strip { display: flex; border-bottom: 1px solid var(--border-strong); }
+.figure { flex: 1; min-width: 0; padding: 9px 14px; border-right: 1px solid var(--border); }
+.figure:last-child { border-right: 0; }
+.figure.wide { flex: 2; }
+.fl { font-size: 11.5px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fv { display: flex; align-items: center; gap: 10px; margin-top: 3px; font-size: 18px; font-weight: 600; white-space: nowrap; }
+.figure.warn .fl, .figure.warn .fv { color: var(--warn); }
+.meter { flex: 1; height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--accent); }
+/* two columns sharing hairlines, filling the height; an odd last chart takes the whole row */
+.charts { flex: 1; min-height: 0; overflow: auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(150px, 1fr); gap: 1px; background: var(--border); }
+.cell { padding: 10px 14px 4px; background: var(--bg-raised); }
+.cell:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .none, .note { padding: 28px; text-align: center; color: var(--text-3); margin: 0; }
 .note { display: flex; align-items: center; justify-content: center; gap: 6px; color: var(--warn); }
 </style>
