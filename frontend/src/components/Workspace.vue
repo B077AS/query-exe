@@ -1,18 +1,21 @@
 <script setup lang="ts">
 import {
-  mdiCheck, mdiClose, mdiCogOutline, mdiContentSaveOutline, mdiDatabaseOutline, mdiFolderOpenOutline, mdiFileTreeOutline, mdiFormatAlignLeft, mdiLoading, mdiPlay, mdiPlayOutline,
+  mdiCheck, mdiClose, mdiCogOutline, mdiContentSaveOutline, mdiDatabaseOutline, mdiFolderOpenOutline, mdiFileTreeOutline, mdiFormatAlignLeft, mdiLoading, mdiPowerPlugOutline, mdiPlay, mdiPlayOutline,
   mdiPlus, mdiStop, mdiUndo,
 } from '@mdi/js';
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { app, activeTab, cancelTab, closeTab, dialogs, finishTx, infoOf, isDirty, newQuery, newTab, setTxMode, settleTransactions, type QueryTab } from '../store';
-import { confirm, engineBadge, prefs, savePref } from '../ui';
+import { app, activeTab, cancelTab, closeTab, connect, dialogs, finishTx, infoOf, isDirty, newQuery, newTab, setTxMode, settleTransactions, type QueryTab } from '../store';
+import { accentByKey } from '../accents';
+import { scheme } from '../theme';
+import { confirm, engineBadge, prefs, savePref, shortName } from '../ui';
 import ConnectionsTree from './ConnectionsTree.vue';
 import EmptyMain from './EmptyMain.vue';
 import Icon from './Icon.vue';
 import Seg from './Seg.vue';
 import QueryTabView from './QueryTab.vue';
 import Splitter from './Splitter.vue';
+import Toasts from './Toasts.vue';
 
 const views = ref<Record<string, InstanceType<typeof QueryTabView>>>({});
 const width = ref(prefs.treeWidth);
@@ -21,7 +24,28 @@ const openSessions = computed(() => Object.values(app.sessions));
 const view = (): InstanceType<typeof QueryTabView> | undefined => (current.value ? views.value[current.value.id] : undefined);
 const sessionName = computed(() => (current.value ? infoOf(current.value.connectionId)?.name ?? '' : ''));
 const currentDb = computed(() => (current.value ? app.sessions[current.value.connectionId]?.current ?? '' : ''));
-const badge = (tab: QueryTab): string => engineBadge(infoOf(tab.connectionId)?.type ?? '');
+/** The connection of the tab in front when it is not open (a restored tab, or after a disconnect). */
+const closed = computed(() => {
+  const info = current.value ? infoOf(current.value.connectionId) : undefined;
+  return info && !app.sessions[info.id] ? info : null;
+});
+
+/** How each tab shows its connection: the name, in the colour of its folder (the accent colour without one). */
+const tabConnections = computed(() => Object.fromEntries(app.tabs.map((tab) => {
+  const info = infoOf(tab.connectionId);
+  const color = info?.folder ? app.folderColors[info.folder] : undefined;
+  const style: Record<string, string> = color ? { '--conn': accentByKey(color)[scheme.value === 'dark' ? 'dark' : 'light'] } : {};
+  return [tab.id, { label: info ? shortName(info.name) : 'deleted', open: !!app.sessions[tab.connectionId], style }];
+})));
+
+/** Everything the short label leaves out, as the tab's tooltip. */
+function tabTip(tab: QueryTab): string {
+  const info = infoOf(tab.connectionId);
+  const connection = info
+    ? [`${info.name} (${info.type})${app.sessions[info.id] ? '' : ', not connected'}`, info.target]
+    : ['The connection of this tab was deleted'];
+  return [tab.title, ...connection, tab.path].filter(Boolean).join('\n');
+}
 
 async function close(tab: QueryTab): Promise<void> {
   if (isDirty(tab) && !(await confirm('Close without saving?', `"${tab.title}" has changes that are not saved.`, 'Close', true))) return;
@@ -88,6 +112,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
           <button class="ib" :disabled="current.running || current.tx.pending === 0" :title="current.tx.pending > 0 ? 'Roll back: undo the changes that are not committed' : 'Roll back (nothing is waiting)'" @click="finishTx(current, false)"><Icon :path="mdiUndo" /></button>
         </template>
         <span class="sp" />
+        <button v-if="closed" class="btn" :disabled="app.connecting[closed.id]" :title="`Connect to ${closed.name}`" @click="connect(closed)">
+          <Icon :path="app.connecting[closed.id] ? mdiLoading : mdiPowerPlugOutline" :class="{ spin: app.connecting[closed.id] }" />Connect
+        </button>
         <span v-if="current" class="pill" title="Connection and database in use"><Icon :path="mdiDatabaseOutline" :size="13" />{{ sessionName }}<template v-if="currentDb"><i class="vsep" />{{ currentDb }}</template></span>
         <button class="ib" title="Open file (Ctrl+O)" :disabled="!current" @click="view()?.openFile()"><Icon :path="mdiFolderOpenOutline" /></button>
         <button class="ib" title="Save (Ctrl+S)" :disabled="!current" @click="view()?.save()"><Icon :path="mdiContentSaveOutline" /></button>
@@ -96,8 +123,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
       </div>
 
       <div v-if="app.tabs.length > 0" class="tabs" role="tablist">
-        <div v-for="tab in app.tabs" :key="tab.id" class="tab" :class="{ on: tab.id === app.activeTab }" role="tab" :title="infoOf(tab.connectionId)?.name" @mousedown="app.activeTab = tab.id; onMiddle($event, tab)">
-          <span class="badge">{{ badge(tab) }}</span>
+        <div v-for="tab in app.tabs" :key="tab.id" class="tab" :class="{ on: tab.id === app.activeTab, off: !tabConnections[tab.id].open }" :style="tabConnections[tab.id].style" role="tab" :title="tabTip(tab)"
+          @mousedown="app.activeTab = tab.id; onMiddle($event, tab)">
+          <span class="conn">{{ tabConnections[tab.id].label }}</span>
           <span class="title">{{ tab.title }}</span>
           <span v-if="tab.tx.pending > 0" class="txdot" title="Changes waiting for a commit" />
           <button class="x" title="Close (Ctrl+W)" @mousedown.stop @click.stop="close(tab)"><Icon :path="mdiClose" :size="14" /></button>
@@ -121,6 +149,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
       <div class="views" data-jolt-drop="scripts">
         <EmptyMain v-if="app.tabs.length === 0" />
         <QueryTabView v-for="tab in app.tabs" v-show="tab.id === app.activeTab" :key="tab.id" :ref="(el) => { if (el) views[tab.id] = el as InstanceType<typeof QueryTabView>; }" :tab="tab" />
+        <Toasts />
       </div>
     </section>
   </div>
@@ -133,13 +162,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 .tools { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--border); background: var(--bg); flex: none; }
 .tools .play { color: var(--ok); }
 .tabs { display: flex; align-items: stretch; background: var(--bg-side); border-bottom: 1px solid var(--border); height: 34px; overflow-x: auto; overflow-y: hidden; flex: none; }
-.tab { display: flex; align-items: center; gap: 8px; padding: 0 8px 0 12px; border-right: 1px solid var(--border); color: var(--text-2); position: relative; flex: none; max-width: 260px; }
+.tab { display: flex; align-items: center; gap: 8px; padding: 0 8px 0 12px; border-right: 1px solid var(--border); color: var(--text-2); position: relative; flex: none; max-width: 360px; --conn: var(--accent); }
 .tab:hover { color: var(--text); }
 .tab.on { background: var(--bg); color: var(--text); }
 .ib.commit.on { width: auto; padding: 0 7px; gap: 4px; grid-auto-flow: column; background: var(--accent-tint-strong); color: var(--accent); }
 .ib.commit .cnt { font: 600 12px var(--mono); }
 .txdot { width: 7px; height: 7px; border-radius: 50%; background: var(--warn); flex: none; }
-.tab.on::after { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--accent); }
+.tab.on::after { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--conn); }
+.conn { font: 600 10.5px var(--mono); padding: 1px 5px; border-radius: 3px; background: color-mix(in srgb, var(--conn) 18%, var(--bg)); color: var(--conn); white-space: nowrap; flex: none; }
+.tab.off .conn { background: var(--bg-hover); color: var(--text-3); }
 .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .x { width: 20px; height: 20px; display: grid; place-items: center; border-radius: var(--radius); color: var(--text-3); }
 .x:hover { background: var(--bg-hover); color: var(--text); }
@@ -147,6 +178,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 .menu-item .badge { font: 700 9.5px var(--mono); padding: 1px 4px; border-radius: 3px; background: var(--accent-tint-strong); color: var(--accent); }
 .views { flex: 1; min-height: 0; position: relative; }
 .views > * { position: absolute; inset: 0; }
+/* the notifications sit in the top corner of the code area, clear of the toolbar and the tabs */
+.views > .toasts { inset: 12px 16px auto auto; }
 /* while files are dragged over the drop area: a frame on all four edges and a faint tint, drawn inside the area's own box so
    nothing is clipped and the editor stays readable underneath */
 .views::before, .views::after { content: ''; position: absolute; inset: 0; z-index: 5; pointer-events: none; opacity: 0; }

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 
-// A live line chart: the newest sample is at the right edge and the window slides. One axis (from 0), 2 px lines, hairline grid,
-// a legend when there are two or more series, an end dot, and a crosshair with a tooltip.
+// A live line chart filling the room it is given: the newest sample is at the right edge and the window slides. One axis (from 0),
+// thin lines, hairline grid, a legend beside the title when there are two or more series, an end dot, and a crosshair with a tooltip.
 const props = defineProps<{
   title: string;
   /** "" (a count), "/s", "B/s" or "s". */
@@ -14,22 +14,26 @@ const props = defineProps<{
   series: { key: string; label: string; values: (number | null)[] }[];
 }>();
 
-const HEIGHT = 156;
 const M = { left: 46, right: 14, top: 8, bottom: 22 };
 
 const root = ref<HTMLDivElement>();
 const width = ref(420);
+const height = ref(150);
 let observer: ResizeObserver | null = null;
 onMounted(() => {
   if (!root.value) return;
-  width.value = root.value.clientWidth;
-  observer = new ResizeObserver(() => (width.value = root.value?.clientWidth ?? 420));
+  const measure = (): void => {
+    width.value = root.value?.clientWidth || 420;
+    height.value = Math.max(60, root.value?.clientHeight || 150);
+  };
+  measure();
+  observer = new ResizeObserver(measure);
   observer.observe(root.value);
 });
 onBeforeUnmount(() => observer?.disconnect());
 
 const plotW = computed(() => Math.max(40, width.value - M.left - M.right));
-const plotH = HEIGHT - M.top - M.bottom;
+const plotH = computed(() => height.value - M.top - M.bottom);
 const count = computed(() => props.times.length);
 const step = computed(() => plotW.value / Math.max(1, props.capacity - 1));
 const xAt = (i: number): number => M.left + plotW.value - (count.value - 1 - i) * step.value;
@@ -47,7 +51,7 @@ const yMax = computed(() => {
   for (const s of props.series) for (const v of s.values) if (v !== null && v > max) max = v;
   return niceCeil(max * 1.05);
 });
-const yAt = (v: number): number => M.top + plotH - (v / yMax.value) * plotH;
+const yAt = (v: number): number => M.top + plotH.value - (v / yMax.value) * plotH.value;
 const ticks = computed(() => [0, yMax.value / 2, yMax.value]);
 
 function compact(v: number): string {
@@ -80,6 +84,9 @@ function format(v: number | null | undefined): string {
 const axis = (v: number): string => (props.unit === 'B/s' ? bytes(v) : compact(v));
 
 const colour = (i: number): string => `var(--series-${(i % 4) + 1})`;
+/** The third and fourth series are also dashed, in the legend too, so no line relies on its shade alone. */
+const dash = (i: number): string | undefined => [undefined, undefined, '6 3', '2 3'][i % 4];
+const swatch = (i: number): Record<string, string> => ({ borderTopColor: colour(i), borderTopStyle: ['solid', 'solid', 'dashed', 'dotted'][i % 4] });
 
 /** A line broken where a sample is missing. */
 function pathOf(values: (number | null)[]): string {
@@ -145,25 +152,25 @@ const span = computed(() => {
     <div class="mhead">
       <span class="mtitle">{{ title }}<small v-if="unit && unit !== 's'">{{ unit }}</small></span>
       <span v-if="series.length === 1" class="mnow mono">{{ format(last(series[0].values)) }}</span>
-    </div>
-    <div v-if="series.length > 1" class="legend">
-      <span v-for="(s, i) in series" :key="s.key" class="lg"><i class="sw" :style="{ background: colour(i) }" />{{ s.label }}<b class="mono">{{ format(last(s.values)) }}</b></span>
+      <template v-else>
+        <span v-for="(s, i) in series" :key="s.key" class="lg"><i class="sw" :style="swatch(i)" />{{ s.label }}<b class="mono">{{ format(last(s.values)) }}</b></span>
+      </template>
     </div>
 
     <div ref="root" class="plot" @pointermove="onMove" @pointerleave="hover = null">
-      <svg :width="width" :height="HEIGHT" role="img" :aria-label="title">
+      <svg :width="width" :height="height" role="img" :aria-label="title">
         <g class="grid">
           <template v-for="t in ticks" :key="t">
             <line :x1="M.left" :x2="width - M.right" :y1="yAt(t)" :y2="yAt(t)" />
             <text :x="M.left - 8" :y="yAt(t) + 4" text-anchor="end">{{ axis(t) }}</text>
           </template>
-          <text :x="M.left" :y="HEIGHT - 5" text-anchor="start">{{ span }}</text>
-          <text :x="width - M.right" :y="HEIGHT - 5" text-anchor="end">now</text>
+          <text :x="M.left" :y="height - 5" text-anchor="start">{{ span }}</text>
+          <text :x="width - M.right" :y="height - 5" text-anchor="end">now</text>
         </g>
 
         <template v-if="count > 0">
-          <path v-if="series.length === 1" :d="areaOf(series[0].values)" class="area" :style="{ fill: colour(0) }" />
-          <path v-for="(s, i) in series" :key="s.key" :d="pathOf(s.values)" class="line" :style="{ stroke: colour(i) }" />
+          <path v-if="series.length" :d="areaOf(series[0].values)" class="area" :style="{ fill: colour(0) }" />
+          <path v-for="(s, i) in series" :key="s.key" :d="pathOf(s.values)" class="line" :style="{ stroke: colour(i) }" :stroke-dasharray="dash(i)" />
 
           <line v-if="hover !== null" :x1="xAt(hover)" :x2="xAt(hover)" :y1="M.top" :y2="M.top + plotH" class="cross" />
           <template v-for="(s, i) in series" :key="'d' + s.key">
@@ -175,7 +182,7 @@ const span = computed(() => {
 
       <div v-if="hover !== null" class="tip" :class="{ flip: tipFlip }" :style="{ left: tipLeft + 'px' }">
         <div class="tt">{{ clock(times[hover]) }}</div>
-        <div v-for="(s, i) in series" :key="s.key" class="tr"><i class="sw" :style="{ background: colour(i) }" />{{ s.label }}<b class="mono">{{ format(s.values[hover]) }}</b></div>
+        <div v-for="(s, i) in series" :key="s.key" class="tr"><i class="sw" :style="swatch(i)" />{{ s.label }}<b class="mono">{{ format(s.values[hover]) }}</b></div>
       </div>
       <div v-if="count === 0" class="wait">Waiting for the first sample…</div>
     </div>
@@ -183,39 +190,33 @@ const span = computed(() => {
 </template>
 
 <style>
-/* categorical slots 1 to 4 of the data-viz palette (light, and the same hues stepped for dark); charts never use more than four series */
+/* the accent and a grey, in both themes; a chart never has more than four series */
 :root {
-  --series-1: #2a78d6;
-  --series-2: #eb6834;
-  --series-3: #1baf7a;
-  --series-4: #eda100;
-}
-:root[data-theme='dark'] {
-  --series-1: #3987e5;
-  --series-2: #d95926;
-  --series-3: #199e70;
-  --series-4: #c98500;
+  --series-1: var(--accent);
+  --series-2: var(--text-3);
+  --series-3: color-mix(in srgb, var(--accent) 55%, var(--text));
+  --series-4: var(--text-2);
 }
 </style>
 
 <style scoped>
-.mchart { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.mhead { display: flex; align-items: baseline; gap: 8px; }
-.mtitle { font-weight: 600; font-size: 12.5px; flex: 1; }
+.mchart { display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; }
+.mhead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; font-size: 11.5px; color: var(--text-2); }
+.mtitle { font-weight: 600; font-size: 12.5px; color: var(--text); flex: 1; white-space: nowrap; }
 .mtitle small { margin-left: 6px; font-weight: 400; font-size: 11px; color: var(--text-3); }
-.mnow { font-size: 15px; font-weight: 600; }
-.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 11.5px; color: var(--text-2); }
-.lg { display: inline-flex; align-items: center; gap: 6px; }
+.mnow { font-size: 13px; font-weight: 600; color: var(--text); }
+.lg { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .lg b, .tr b { font-weight: 600; color: var(--text); }
-.sw { width: 8px; height: 8px; border-radius: 50%; flex: none; display: inline-block; }
-.plot { position: relative; height: 156px; }
-svg { display: block; overflow: visible; }
+.sw { width: 12px; height: 0; border-top-width: 2px; flex: none; display: inline-block; }
+.plot { position: relative; flex: 1; min-height: 60px; }
+/* out of the flow, so the drawing never decides the size it is measured from */
+svg { position: absolute; inset: 0; display: block; overflow: visible; }
 .grid line { stroke: var(--border); stroke-width: 1; }
 .grid text { fill: var(--text-3); font-size: 10.5px; font-family: var(--mono); }
-.line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.line { fill: none; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
 .area { opacity: 0.1; stroke: none; }
 .cross { stroke: var(--border-strong); stroke-width: 1; }
-.dot { stroke: var(--bg); stroke-width: 2; }
+.dot { stroke: var(--bg-raised); stroke-width: 2; }
 .tip { position: absolute; top: 4px; transform: translateX(0); min-width: 150px; padding: 6px 9px; background: var(--bg-raised); border: 1px solid var(--border-strong);
   border-radius: var(--radius); box-shadow: var(--shadow); font-size: 11.5px; pointer-events: none; z-index: 2; }
 .tip.flip { transform: translateX(-100%); }

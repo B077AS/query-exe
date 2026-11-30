@@ -28,7 +28,7 @@ public class PostgresMonitor implements ServerMonitor {
             List.of(
                     gauge("total", "Total", "connections", true),
                     gauge("active", "Active", "connections", true),
-                    gauge("idle_tx", "Idle in transaction", "connections", false),
+                    gauge("idle_tx", "Idle in transaction", "connections", true),
                     gauge("waiting", "Waiting for a lock", "connections", true),
                     note("max_connections", "Max connections", ""),
                     note("deadlocks", "Deadlocks since reset", ""),

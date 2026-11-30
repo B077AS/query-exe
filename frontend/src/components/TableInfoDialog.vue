@@ -107,4 +107,6 @@ onMounted(async () => {
 .head h3 { font-size: 18px; font-weight: 600; margin: 0; margin-right: 4px; }
 .n { font-size: 11px; color: var(--text-3); }
 .box { flex: 1; min-height: 0; border: 1px solid var(--border); border-radius: var(--radius); overflow: auto; }
+/* long names keep their width and the box scrolls sideways */
+.box td { white-space: nowrap; }
 </style>

@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -20,6 +21,7 @@ import io.github.b077as.queryexe.query.binary.BinaryValue;
 import io.github.b077as.queryexe.connection.ConnectionProfile;
 import io.github.b077as.queryexe.connection.DatabaseConnection;
 import io.github.b077as.queryexe.query.Exporter;
+import io.github.b077as.queryexe.query.TextTable;
 import io.github.b077as.queryexe.store.RecentFilesManager;
 import io.github.b077as.queryexe.query.Workspace;
 import io.github.b077as.queryexe.query.SqlSplitter;
@@ -77,6 +79,10 @@ class QueryApi {
         rpc.on("grid.apply", JsonObject.class, p -> workspace.applyGrid(Params.string(p, "gridId")));
         rpc.on("grid.rowScript", JsonObject.class, p -> Map.of("sql", grid(p).rowInsertScript(Params.integer(p, "row"))));
         rpc.on("grid.export", JsonObject.class, this::export);
+        rpc.on("grid.textTable", JsonObject.class, p -> {
+            TextTable.Style style = TextTable.Style.valueOf(Params.string(p, "style").toUpperCase(Locale.ROOT));
+            return Map.of("text", grid(p).textTable(p.has("rows") ? ints(p, "rows") : null, style));
+        });
         rpc.on("grid.copy", JsonObject.class, p -> {
             GridModel grid = grid(p);
             return Map.of("text", tsv(grid.texts(p.has("rows") ? ints(p, "rows") : null)));

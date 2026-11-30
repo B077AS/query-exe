@@ -2,6 +2,7 @@
 import {
   mdiCheck, mdiFileTreeOutline, mdiInformationOutline, mdiKeyboardOutline, mdiLanConnect, mdiMagnify, mdiMonitor, mdiPaletteOutline, mdiCodeBraces,
   mdiWeatherNight, mdiWhiteBalanceSunny, mdiOpenInNew, mdiPlayOutline, mdiPencilOutline, mdiTabPlus, mdiTableLarge,
+  mdiApplicationOutline, mdiBugOutline, mdiDesktopTowerMonitor, mdiGithub, mdiLanguageJava, mdiLinux, mdiMicrosoftWindows, mdiPackageVariantClosed, mdiTagOutline,
 } from '@mdi/js';
 import { computed, onMounted, ref } from 'vue';
 import { ACCENTS } from '../accents';
@@ -89,7 +90,7 @@ const groups: { title: string; icon: string; items: Shortcut[] }[] = [
   ] },
   { title: 'Editing', icon: mdiPencilOutline, items: [
     ['Save', ['Ctrl', 'S']], ['Save as', ['Ctrl', 'Shift', 'S']], ['Format SQL', ['Ctrl', 'Shift', 'F']], ['Comment / uncomment', ['Ctrl', '/']],
-    ['Find and replace', ['Ctrl', 'F']], ['Next / previous match', ['F3', 'Shift+F3'], '/'], ['Autocomplete', ['Ctrl', 'Space']], ['Undo', ['Ctrl', 'Z']],
+    ['Find and replace', ['Ctrl', 'F']], ['Next / previous match', ['F3', 'Shift+F3'], '/'], ['Autocomplete', ['Ctrl', 'Space']], ['Table properties', ['Ctrl', 'Click']], ['Undo', ['Ctrl', 'Z']],
   ] },
   { title: 'Tabs and files', icon: mdiTabPlus, items: [
     ['New query', ['Ctrl', 'T']], ['Open a file', ['Ctrl', 'O']], ['Close the tab', ['Ctrl', 'W']], ['Next tab', ['Ctrl', 'Tab']], ['Previous tab', ['Ctrl', 'Shift', 'Tab']],
@@ -97,7 +98,8 @@ const groups: { title: string; icon: string; items: Shortcut[] }[] = [
   ] },
   { title: 'Result grid', icon: mdiTableLarge, items: [
     ['Move between cells', ['←', '↑', '→', '↓'], ' '], ['Edit the cell', ['Enter', 'F2'], '/'], ['Finish / cancel editing', ['Enter', 'Esc'], '/'], ['Copy the cell or rows', ['Ctrl', 'C']],
-    ['Select all rows', ['Ctrl', 'A']], ['Delete the selected rows', ['Del']],
+    ['Select all rows', ['Ctrl', 'A']], ['Delete the selected rows', ['Del']], ['Select a block of cells', ['Shift', '←↑→↓']], ['Clear the selection', ['Esc']],
+    ['Search the rows', ['Ctrl', 'F']], ['Filter the column', ['Alt', '↓']],
   ] },
 ];
 const shown = computed(() => {
@@ -107,12 +109,27 @@ const shown = computed(() => {
 const shortcutCount = computed(() => shown.value.reduce((n, g) => n + g.items.length, 0));
 
 // ---- about --------------------------------------------------------------------------------------------------------
-const info = ref<{ version: string; os: string; java: string } | null>(null);
+const info = ref<{ version: string; os: string; java: string; jolt: string } | null>(null);
 const version = computed(() => info.value?.version ?? window.__QUERYEXE__?.version ?? '');
 onMounted(async () => {
   info.value = await api.appInfo().catch(() => null);
 });
-const stack = ['Java 25', 'Jolt', 'Vue 3', 'CodeMirror 6', 'Reka UI', 'Material Design Icons'];
+const system = computed(() => {
+  const os = info.value?.os ?? '';
+  const osIcon = os.startsWith('Windows') ? mdiMicrosoftWindows : os.startsWith('Linux') ? mdiLinux : mdiDesktopTowerMonitor;
+  return [
+    { icon: mdiTagOutline, label: 'App version', value: version.value },
+    { icon: osIcon, label: 'Operating system', value: os },
+    { icon: mdiLanguageJava, label: 'Java runtime', value: info.value?.java },
+    { icon: mdiApplicationOutline, label: 'Jolt', value: info.value?.jolt },
+  ];
+});
+const REPOSITORY = 'https://github.com/B077AS/query-exe';
+const links = [
+  { icon: mdiGithub, label: 'GitHub', url: REPOSITORY },
+  { icon: mdiPackageVariantClosed, label: 'Releases', url: REPOSITORY + '/releases' },
+  { icon: mdiBugOutline, label: 'Report issue', url: REPOSITORY + '/issues' },
+];
 </script>
 
 <template>
@@ -243,14 +260,27 @@ const stack = ['Java 25', 'Jolt', 'Vue 3', 'CodeMirror 6', 'Reka UI', 'Material 
 
         <!-- ================= about ================= -->
         <template v-else>
-          <div class="about">
-            <Logo :size="84" />
-            <div class="ab-name">QueryExe</div>
-            <div class="hint">Version {{ version }}</div>
-            <p class="ab-text">A database client for PostgreSQL, MySQL, MariaDB, SQL Server, H2 and SQLite. Java runs the connections and the queries, a Vue page draws the window, and both live in one process.</p>
-            <div class="chips"><span v-for="s in stack" :key="s" class="chip">{{ s }}</span></div>
-            <button class="btn" @click="api.openExternal('https://github.com/B077AS/query-exe')"><Icon :path="mdiOpenInNew" /> Source on GitHub</button>
-            <div v-if="info" class="hint mono sys">{{ info.os }}<i class="vsep" />Java {{ info.java }}</div>
+          <div class="hero">
+            <Logo class="ab-logo" :size="64" />
+            <div>
+              <div class="ab-title"><span class="ab-name">QueryExe</span><span v-if="version" class="ab-version">v{{ version }}</span></div>
+              <div class="ab-text">A database client for PostgreSQL, MySQL, MariaDB, SQL Server, H2 and SQLite.</div>
+            </div>
+          </div>
+
+          <div class="ab-section">System</div>
+          <div class="ab-rows">
+            <div v-for="row in system" :key="row.label" class="ab-row">
+              <Icon :path="row.icon" :size="17" /><span class="k">{{ row.label }}</span><span class="sp" /><span class="v selectable">{{ row.value ?? '…' }}</span>
+            </div>
+          </div>
+
+          <div class="ab-section">Links</div>
+          <div class="ab-links">
+            <button v-for="link in links" :key="link.label" class="ab-link" :title="link.url" @click="api.openExternal(link.url).catch((e) => fail('Could not open the link', e))">
+              <span class="ab-badge"><Icon :path="link.icon" :size="19" /></span>
+              <span class="ab-label">{{ link.label }}<Icon :path="mdiOpenInNew" :size="11" /></span>
+            </button>
           </div>
         </template>
       </div>
@@ -346,10 +376,23 @@ kbd { min-width: 28px; height: 26px; padding: 0 9px; display: inline-grid; place
 .search input { flex: 1; border: 0; outline: 0; background: none; }
 
 /* about */
-.about { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; padding-top: 10px; }
-.ab-name { font-size: 24px; font-weight: 700; margin-top: 8px; }
-.ab-text { max-width: 480px; color: var(--text-2); margin: 10px 0 6px; line-height: 1.55; }
-.chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 8px 0 12px; max-width: 520px; }
-.chip { padding: 3px 10px; border: 1px solid var(--border-strong); border-radius: 99px; color: var(--text-2); font-size: 12px; }
-.sys { margin-top: 10px; }
+.hero { display: flex; align-items: center; gap: 18px; padding: 18px 20px; border: 1px solid var(--accent); border-radius: var(--radius);
+  background: var(--bg-raised); }
+.ab-logo { border-radius: 9px; }
+.ab-title { display: flex; align-items: center; gap: 10px; }
+.ab-name { font-size: 22px; font-weight: 800; }
+.ab-version { padding: 2px 9px; border-radius: var(--radius); background: var(--accent); color: var(--on-accent); font-size: 11px; font-weight: 700; }
+.ab-text { margin-top: 5px; color: var(--text-2); font-size: 12px; }
+.ab-section { margin: 20px 0 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3); }
+.ab-row { display: flex; align-items: center; gap: 10px; padding: 8px 4px; font-size: 12.5px; }
+.ab-row + .ab-row { border-top: 1px solid var(--border); }
+.ab-row .icon { color: var(--accent); }
+.ab-row .k { color: var(--text-3); }
+.ab-row .v { font-weight: 600; text-align: right; }
+.ab-links { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 10px; }
+.ab-link { display: flex; flex-direction: column; align-items: center; gap: 9px; padding: 14px 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-raised); }
+.ab-link:hover { background: var(--bg-hover); border-color: var(--accent); }
+.ab-badge { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 3px; background: var(--accent); color: var(--on-accent); }
+.ab-label { display: flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 600; }
+.ab-label .icon { color: var(--text-3); }
 </style>

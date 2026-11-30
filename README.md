@@ -39,18 +39,23 @@ It runs as a single process. Java owns the connections, SQL execution and storag
 - An overview of all open connections with a health check, refresh, reconnect and disconnect
 
 **SQL editor**
-- Syntax highlighting and autocomplete that knows your tables and columns, per dialect
+- Syntax highlighting, and autocomplete that suggests tables or columns according to where you are in the statement, per dialect
+- Ctrl+click a table name or alias to open its properties
 - Run everything, the selection, or just the statement under the cursor
 - Scripts that return several results show one result tab each; long result sets are capped at 10,000 rows
 - Find and replace, comment toggling, SQL formatting
 - Open and save `.sql` files, with recent files remembered
+- Tabs and unsaved SQL are autosaved and come back at the next start; each tab shows its connection, in its folder's colour
 - Each query tab has its own database session, so `USE`, `SET` and transactions stay per tab
 
 **Result grid**
 - Edit cells, add rows and delete rows directly in the grid, then review and apply everything in one transaction (or revert)
 - Edits are written to the right table and key, with quoted and schema-qualified, parameterised statements
-- Export results as CSV, JSON or XML
-- Fast, virtualised grid with resizable columns, cell selection and copy
+- Search all rows, or filter by column: pick values from a list, or set a condition (text, regex, number and date comparisons)
+- Select cells, rows or whole columns to see sum, average, min, max and distinct counts, and get a per-column summary of the result
+- Export all, filtered or selected rows as CSV, JSON or XML
+- Fast, virtualised grid with resizable columns, block selection and copy
+- A text view that prints a result like a command line client (MySQL, psql or box drawing), with binary values in hex, ready to copy
 
 <p align="center">
   <img src=".github/assets/grid-editing.png" alt="Editing cells in the result grid with the pending changes bar" width="900">
@@ -151,7 +156,7 @@ java -jar target/query-exe-<version>.jar
 | Windows | `%APPDATA%\QueryExe` |
 | Linux | `~/.config/QueryExe` |
 
-It holds your saved connections (`data/connections.json`), settings (`config/settings.json`), custom JDBC drivers (`jdbc-drivers/`) and logs (`logs/`).
+It holds your saved connections (`data/connections.json`), open query tabs with their SQL in plain text (`data/tabs.json`), settings (`config/settings.json`), custom JDBC drivers (`jdbc-drivers/`) and logs (`logs/`).
 
 ## Tests
 
