@@ -97,7 +97,8 @@ const groups: { title: string; icon: string; items: Shortcut[] }[] = [
   ] },
   { title: 'Result grid', icon: mdiTableLarge, items: [
     ['Move between cells', ['←', '↑', '→', '↓'], ' '], ['Edit the cell', ['Enter', 'F2'], '/'], ['Finish / cancel editing', ['Enter', 'Esc'], '/'], ['Copy the cell or rows', ['Ctrl', 'C']],
-    ['Select all rows', ['Ctrl', 'A']], ['Delete the selected rows', ['Del']],
+    ['Select all rows', ['Ctrl', 'A']], ['Delete the selected rows', ['Del']], ['Select a block of cells', ['Shift', '←↑→↓']], ['Clear the selection', ['Esc']],
+    ['Search the rows', ['Ctrl', 'F']], ['Filter the column', ['Alt', '↓']],
   ] },
 ];
 const shown = computed(() => {

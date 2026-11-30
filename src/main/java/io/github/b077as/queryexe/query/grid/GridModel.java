@@ -11,6 +11,7 @@ import java.sql.Types;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
@@ -884,7 +885,10 @@ public class GridModel implements RowTarget {
         return connectionObject.dialect().generateRowInsertScript(Arrays.asList(row.text), this);
     }
 
-    /** The shown texts of the given rows (or all, when {@code rowIds} is null), for copy and export. */
+    /**
+     * The shown texts of the given rows in the order given (the one on screen, which may be sorted), or of all rows when
+     * {@code rowIds} is null, for copy and export.
+     */
     public synchronized List<String[]> texts(List<Integer> rowIds) {
         List<String[]> out = new ArrayList<>();
         if (rowIds == null) {
@@ -892,9 +896,13 @@ public class GridModel implements RowTarget {
                 out.add(row.text.clone());
             }
         } else {
-            Set<Integer> wanted = new HashSet<>(rowIds);
+            Map<Integer, Row> byId = new HashMap<>();
             for (Row row : rows) {
-                if (wanted.contains(row.id)) {
+                byId.put(row.id, row);
+            }
+            for (int rowId : rowIds) {
+                Row row = byId.get(rowId);
+                if (row != null) {
                     out.add(row.text.clone());
                 }
             }

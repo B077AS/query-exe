@@ -102,6 +102,15 @@ class GridModelTest {
         }
 
         @Test
+        void pickedRowsAreReadInTheOrderAsked() throws Exception {
+            GridModel grid = grid("SELECT * FROM PUBLIC.DUP ORDER BY ID");
+            List<String[]> picked = grid.texts(List.of(rowId(grid, 1), 999, rowId(grid, 0)));
+
+            assertEquals(List.of("2", "1"), picked.stream().map(row -> row[0]).toList());
+            assertEquals(List.of("1", "2"), grid.texts(null).stream().map(row -> row[0]).toList());
+        }
+
+        @Test
         void editedJsonIsStoredAsJsonNotAsAJsonString() throws Exception {
             execute("CREATE TABLE PUBLIC.DOC(ID INT PRIMARY KEY, BODY JSON)",
                     "INSERT INTO PUBLIC.DOC VALUES (1, JSON '{\"a\":1}')");

@@ -49,8 +49,10 @@ It runs as a single process. Java owns the connections, SQL execution and storag
 **Result grid**
 - Edit cells, add rows and delete rows directly in the grid, then review and apply everything in one transaction (or revert)
 - Edits are written to the right table and key, with quoted and schema-qualified, parameterised statements
-- Export results as CSV, JSON or XML
-- Fast, virtualised grid with resizable columns, cell selection and copy
+- Search all rows, or filter by column: pick values from a list, or set a condition (text, regex, number and date comparisons)
+- Select cells, rows or whole columns to see sum, average, min, max and distinct counts, and get a per-column summary of the result
+- Export all, filtered or selected rows as CSV, JSON or XML
+- Fast, virtualised grid with resizable columns, block selection and copy
 
 <p align="center">
   <img src=".github/assets/grid-editing.png" alt="Editing cells in the result grid with the pending changes bar" width="900">

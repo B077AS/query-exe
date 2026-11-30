@@ -186,5 +186,5 @@ defineExpose({ save, openFile, format, runAll, runStatement, explain });
 <style scoped>
 .qtab { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .editor { flex: 1; min-height: 80px; overflow: hidden; position: relative; }
-.results { flex: none; min-height: 0; }
+.results { flex: 0 1 auto; min-height: 0; } /* shrinks in a window too small for the saved height, so its status bar stays in view */
 </style>
