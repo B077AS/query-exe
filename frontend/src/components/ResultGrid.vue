@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {
-  mdiCheck, mdiContentCopy, mdiContentDuplicate, mdiDeleteOutline, mdiExport, mdiEyeOutline, mdiKeyVariant, mdiPencilOutline, mdiPlus, mdiUndo, mdiCodeBraces,
+  mdiCheck, mdiCircleOffOutline, mdiContentCopy, mdiContentDuplicate, mdiDeleteOutline, mdiExport, mdiEyeOutline, mdiKeyVariant, mdiPencilOutline, mdiPlus, mdiUndo, mdiScriptTextOutline,
   mdiChevronRight, mdiLock, mdiSortAscending, mdiSortDescending, mdiArrowCollapseHorizontal, mdiCloseCircleOutline, mdiViewColumnOutline,
   mdiClose, mdiFilter, mdiFilterCheckOutline, mdiFilterMinusOutline, mdiFilterOutline, mdiFilterRemoveOutline, mdiMagnify, mdiSelectMultiple,
 } from '@mdi/js';
@@ -961,7 +961,7 @@ watch(() => view.asText, async (asText) => {
           <ContextMenuItem v-if="cells" class="menu-item" @select="copyCells"><Icon :path="mdiSelectMultiple" /> Copy selected cells <span class="shortcut">Ctrl C</span></ContextMenuItem>
           <ContextMenuItem class="menu-item" @select="copyCell"><Icon :path="mdiContentCopy" /> Copy value <span v-if="!cells" class="shortcut">Ctrl C</span></ContextMenuItem>
           <ContextMenuItem class="menu-item" @select="copyRows(menuRows)"><Icon :path="mdiContentCopy" /> Copy {{ menuRows.length > 1 ? menuRows.length + ' rows' : 'row' }}</ContextMenuItem>
-          <ContextMenuItem class="menu-item" @select="copyInsert"><Icon :path="mdiCodeBraces" /> Copy as INSERT</ContextMenuItem>
+          <ContextMenuItem class="menu-item" @select="copyInsert"><Icon :path="mdiScriptTextOutline" /> Copy as INSERT</ContextMenuItem>
           <ContextMenuItem class="menu-item" @select="openValue(ctx.row, ctx.col)"><Icon :path="mdiEyeOutline" /> View value</ContextMenuItem>
           <ContextMenuSeparator class="menu-sep" />
           <ContextMenuItem class="menu-item" @select="filterByCell(true)"><Icon :path="mdiFilterCheckOutline" /> Show only <span class="val mono">{{ menuValue }}</span></ContextMenuItem>
@@ -971,7 +971,7 @@ watch(() => view.asText, async (asText) => {
           <template v-if="grid.editable">
             <ContextMenuSeparator class="menu-sep" />
             <ContextMenuItem class="menu-item" :disabled="!canEdit(ctx.col)" @select="startEdit(ctx.row, ctx.col)"><Icon :path="mdiPencilOutline" /> Edit <span class="shortcut">Enter</span></ContextMenuItem>
-            <ContextMenuItem class="menu-item" :disabled="!canEdit(ctx.col)" @select="setNull"><Icon :path="mdiCheck" style="visibility: hidden" /> Set NULL</ContextMenuItem>
+            <ContextMenuItem class="menu-item" :disabled="!canEdit(ctx.col)" @select="setNull"><Icon :path="mdiCircleOffOutline" /> Set NULL</ContextMenuItem>
             <ContextMenuItem class="menu-item" @select="duplicateRow"><Icon :path="mdiContentDuplicate" /> Duplicate row</ContextMenuItem>
             <ContextMenuItem class="menu-item danger" @select="deleteRows(menuRows)"><Icon :path="mdiDeleteOutline" /> Delete {{ menuRows.length > 1 ? menuRows.length + ' rows' : 'row' }} <span class="shortcut">Del</span></ContextMenuItem>
           </template>

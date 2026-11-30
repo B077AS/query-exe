@@ -15,6 +15,7 @@ import Icon from './Icon.vue';
 import Seg from './Seg.vue';
 import QueryTabView from './QueryTab.vue';
 import Splitter from './Splitter.vue';
+import Toasts from './Toasts.vue';
 
 const views = ref<Record<string, InstanceType<typeof QueryTabView>>>({});
 const width = ref(prefs.treeWidth);
@@ -148,6 +149,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
       <div class="views" data-jolt-drop="scripts">
         <EmptyMain v-if="app.tabs.length === 0" />
         <QueryTabView v-for="tab in app.tabs" v-show="tab.id === app.activeTab" :key="tab.id" :ref="(el) => { if (el) views[tab.id] = el as InstanceType<typeof QueryTabView>; }" :tab="tab" />
+        <Toasts />
       </div>
     </section>
   </div>
@@ -176,6 +178,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 .menu-item .badge { font: 700 9.5px var(--mono); padding: 1px 4px; border-radius: 3px; background: var(--accent-tint-strong); color: var(--accent); }
 .views { flex: 1; min-height: 0; position: relative; }
 .views > * { position: absolute; inset: 0; }
+/* the notifications sit in the top corner of the code area, clear of the toolbar and the tabs */
+.views > .toasts { inset: 12px 16px auto auto; }
 /* while files are dragged over the drop area: a frame on all four edges and a faint tint, drawn inside the area's own box so
    nothing is clipped and the editor stays readable underneath */
 .views::before, .views::after { content: ''; position: absolute; inset: 0; z-index: 5; pointer-events: none; opacity: 0; }

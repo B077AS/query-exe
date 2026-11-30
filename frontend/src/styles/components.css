@@ -110,6 +110,8 @@
 
 /* ---- dialogs ---- */
 .scrim { position: fixed; inset: 0; background: color-mix(in srgb, var(--bg-side) 70%, transparent); z-index: 50; }
+/* focused when it opens, so that the keyboard starts inside it; the whole box needs no ring for that */
+.dlg:focus-visible { outline: none; }
 .dlg {
   position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 51;
   max-width: calc(100vw - 48px); max-height: calc(100vh - 48px); display: flex; flex-direction: column;
@@ -122,7 +124,8 @@
 .dlg-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--border); }
 
 /* ---- toasts ---- */
-.toasts { position: fixed; right: 16px; top: 16px; z-index: 200; display: flex; flex-direction: column; gap: 8px; width: 340px; }
+/* placed by the workspace; above the dialogs, which report through them too */
+.toasts { position: absolute; z-index: 200; display: flex; flex-direction: column; gap: 8px; width: 340px; }
 /* square corners, like the rows of the settings rail */
 .toast {
   display: flex; gap: 10px; padding: 10px 12px; background: var(--bg-raised); border: 1px solid var(--border-strong);
