@@ -6,16 +6,22 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Properties;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import io.github.b077as.queryexe.connection.ConnectionProfile;
 import io.github.b077as.queryexe.connection.ConnectionTypes;
 import io.github.b077as.queryexe.connection.driver.DriverInfo;
 import io.github.b077as.queryexe.connection.driver.DynamicDriverLoader;
+import io.github.b077as.queryexe.redis.RedisClient;
 
 @Slf4j
 public class DatabaseConnection {
+
+    /** How long the tree and the connection test wait for Redis to reply. */
+    private static final int REDIS_TIMEOUT = 15_000;
 
     private static DatabaseConnection instance;
     private DynamicDriverLoader driverLoader;
@@ -23,6 +29,9 @@ public class DatabaseConnection {
     private Map<String, Connection> connections;
     // Extra connections handed to query tabs, per connection id; closed together with the shared one.
     private Map<String, List<Connection>> sessions;
+    // The same two for Redis connections, which are not JDBC.
+    private final Map<String, RedisClient> redisClients = new ConcurrentHashMap<>();
+    private final Map<String, List<RedisClient>> redisSessions = new ConcurrentHashMap<>();
     // SSH tunnels, per connection id, shared by the connection and its sessions.
     private Map<String, SshTunnel> tunnels = new ConcurrentHashMap<>();
 
@@ -48,7 +57,17 @@ public class DatabaseConnection {
         String connectionId = connectionObject.getId();
 
         // Check if connection already exists
-        if (connections.containsKey(connectionId)) {
+        if (connections.containsKey(connectionId) || redisClients.containsKey(connectionId)) {
+            return;
+        }
+        if (!connectionObject.type().isJdbc()) {
+            try {
+                redisClients.put(connectionId, openRedis(connectionObject, REDIS_TIMEOUT));
+            } catch (SQLException | RuntimeException e) {
+                closeTunnel(connectionId);
+                throw e;
+            }
+            connectionObjects.put(connectionId, connectionObject);
             return;
         }
 
@@ -67,6 +86,13 @@ public class DatabaseConnection {
 
     /** Opens a connection to check that the definition works, then closes it again. */
     public void test(ConnectionProfile connectionObject) throws SQLException {
+        if (!connectionObject.type().isJdbc()) {
+            try (RedisClient client = openRedis(connectionObject, REDIS_TIMEOUT)) {
+                return; // opening it already pinged the server
+            } finally {
+                closeTunnel(connectionObject.getId());
+            }
+        }
         try (Connection connection = open(connectionObject, false)) {
             connection.isValid(5);
         } finally {
@@ -89,11 +115,67 @@ public class DatabaseConnection {
             }
         }
 
-        return DriverManager.getConnection(
-                urlFor(connectionObject),
-                connectionObject.getUsername(),
-                connectionObject.getPassword()
-        );
+        String url = urlFor(connectionObject);
+        return DriverManager.getConnection(url,
+                properties(url, connectionObject.getUsername(), connectionObject.getPassword()));
+    }
+
+    /**
+     * The credentials, plus our own defaults for whatever the URL leaves open. MariaDB Connector/J 4 requires verified
+     * TLS unless told otherwise, which most local and internal servers cannot offer, so TLS stays opt-in:
+     * add {@code ?sslMode=verify-full} (or another mode) to the connection URL.
+     */
+    static Properties properties(String url, String username, String password) {
+        Properties properties = new Properties();
+        if (username != null) {
+            properties.setProperty("user", username);
+        }
+        if (password != null) {
+            properties.setProperty("password", password);
+        }
+        String lower = url.toLowerCase(Locale.ROOT);
+        if (lower.startsWith("jdbc:mariadb:") && !lower.contains("sslmode=") && !lower.contains("usessl=")) {
+            properties.setProperty("sslMode", "disable");
+        }
+        return properties;
+    }
+
+    private RedisClient openRedis(ConnectionProfile profile, int timeoutMillis) throws SQLException {
+        return RedisClient.open(urlFor(profile), profile.getUsername(), profile.getPassword(), timeoutMillis);
+    }
+
+    /** The shared client of an open Redis connection (the one the tree reads with), or null. */
+    public RedisClient redis(String connectionId) {
+        return redisClients.get(connectionId);
+    }
+
+    /** A Redis connection of its own for one query tab, without a reply timeout: a blocking command may wait. */
+    public RedisClient openRedisSession(ConnectionProfile profile) throws SQLException {
+        if (!redisClients.containsKey(profile.getId())) {
+            throw new SQLException("Connection is not open: " + profile.getConnectionName());
+        }
+        RedisClient session = openRedis(profile, 0);
+        redisSessions.computeIfAbsent(profile.getId(), id -> new CopyOnWriteArrayList<>()).add(session);
+        return session;
+    }
+
+    public void closeRedisSession(String connectionId, RedisClient session) {
+        List<RedisClient> open = redisSessions.get(connectionId);
+        if (open != null) {
+            open.remove(session);
+        }
+        session.close();
+    }
+
+    private void closeRedis(String connectionId) {
+        List<RedisClient> open = redisSessions.remove(connectionId);
+        if (open != null) {
+            open.forEach(RedisClient::close);
+        }
+        RedisClient client = redisClients.remove(connectionId);
+        if (client != null) {
+            client.close();
+        }
     }
 
     /** The JDBC URL to connect to: the saved one, or the local end of the SSH tunnel when the connection uses one. */
@@ -193,11 +275,16 @@ public class DatabaseConnection {
     /** How many extra connections (one per query tab that has run something) are open for this connection. */
     public int sessionCount(String connectionId) {
         List<Connection> open = sessions.get(connectionId);
-        return open == null ? 0 : open.size();
+        List<RedisClient> redis = redisSessions.get(connectionId);
+        return (open == null ? 0 : open.size()) + (redis == null ? 0 : redis.size());
     }
 
     /** Whether the shared connection still answers (a quick check; false when it is closed or the server went away). */
     public boolean isAlive(String connectionId) {
+        RedisClient redis = redisClients.get(connectionId);
+        if (redis != null) {
+            return redis.isAlive();
+        }
         Connection connection = connections.get(connectionId);
         try {
             return connection != null && !connection.isClosed() && connection.isValid(3);
@@ -259,7 +346,7 @@ public class DatabaseConnection {
     }
 
     public void closeAll() {
-        for (String connectionId : new java.util.HashSet<>(connections.keySet())) {
+        for (String connectionId : new java.util.HashSet<>(connectionObjects.keySet())) {
             close(connectionId);
         }
     }
@@ -288,6 +375,7 @@ public class DatabaseConnection {
         if (connection != null) {
             closeQuietly(connection);
         }
+        closeRedis(connectionId);
         closeTunnel(connectionId);
         initialize(profile, true);
     }
@@ -301,6 +389,7 @@ public class DatabaseConnection {
         if (connection != null) {
             closeQuietly(connection);
         }
+        closeRedis(connectionId);
         closeTunnel(connectionId);
         connectionObjects.remove(connectionId);
     }

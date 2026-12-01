@@ -86,7 +86,7 @@ final class LauncherApp implements UpdateManager.Listener {
         window.onCrash(event -> log.warn("The page crashed: {} (reloading: {})", event.reason(), event.reloading()));
         window.onLoadFailed(failure -> {
             log.error("The page failed to load: {}", failure);
-            window.show();
+            showWindow();
             startFlowOnce(); // the client must start even with nothing to show
         });
         window.loadHtml(new String(readResource("/launcher.html"), StandardCharsets.UTF_8));
@@ -97,8 +97,15 @@ final class LauncherApp implements UpdateManager.Listener {
             } catch (InterruptedException e) {
                 return;
             }
-            window.show();
+            showWindow();
         });
+    }
+
+    /** Shows the window the first time only: showing again would pull it over whatever the user switched to since. */
+    private void showWindow() {
+        if (!window.isVisible()) {
+            window.show();
+        }
     }
 
     // ------------------------------------------------------------------------------------ page to Java
@@ -107,7 +114,7 @@ final class LauncherApp implements UpdateManager.Listener {
         switch (message) {
             case "ready" -> {
                 log.info("Page ready {} ms after the JVM started", System.currentTimeMillis() - Boot.STARTED);
-                window.show();
+                showWindow();
                 if (!startFlowOnce()) {
                     replay();
                 }

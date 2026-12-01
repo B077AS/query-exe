@@ -45,6 +45,44 @@ public abstract class Dialect {
         return quoteIdentifier(table);
     }
 
+    /** A table named as the tree names it: its database or schema, then the table. */
+    public String qualifyContainerTable(String container, String table) {
+        return container == null || container.isEmpty() ? quoteIdentifier(table)
+                : quoteIdentifier(container) + "." + quoteIdentifier(table);
+    }
+
+    /** The table a foreign key points to, for a key of a table in {@code container}. */
+    public String qualifyReference(String container, ForeignKeyData key) {
+        String where = key.getReferenceSchema() != null && !key.getReferenceSchema().isEmpty() ? key.getReferenceSchema()
+                : key.getReferenceCatalog() != null && !key.getReferenceCatalog().isEmpty() ? key.getReferenceCatalog() : container;
+        return qualifyContainerTable(where, key.getReferenceTable());
+    }
+
+    /** The statement that refreshes the planner's statistics of one table. */
+    public String analyzeStatement(String qualifiedTable) {
+        return "ANALYZE " + qualifiedTable;
+    }
+
+    /** What to bind for a generated value (numbers, text, booleans and java.time values) in a column of this type. */
+    public Object generatedValue(String typeName, Object value) {
+        return parameterValue(typeName, value);
+    }
+
+    /** True where a single INTEGER primary key numbers itself without being declared so (SQLite). */
+    public boolean numbersIntegerPrimaryKey() {
+        return false;
+    }
+
+    /** False where the driver's column sizes are not the declared ones, so only the type's own "(n)" can be trusted. */
+    public boolean reportsColumnSizes() {
+        return true;
+    }
+
+    /** True where the driver may call a column with an expression default "generated" although it can be written (MySQL, MariaDB). */
+    public boolean flagsDefaultsAsGenerated() {
+        return false;
+    }
+
     public String generateDefaultsOnlyInsert(String qualifiedTable) {
         return "INSERT INTO " + qualifiedTable + " DEFAULT VALUES";
     }

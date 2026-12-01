@@ -26,7 +26,7 @@ const tab = ref<'general' | 'ssh' | 'driver'>('general');
 const pages = computed(() => [
   { key: 'general' as const, label: 'General', icon: mdiCogOutline },
   ...(fileBased.value && !h2Server.value ? [] : [{ key: 'ssh' as const, label: 'SSH', icon: mdiConsoleNetworkOutline }]),
-  { key: 'driver' as const, label: 'Driver', icon: mdiPowerPlugOutline },
+  ...(keyValue.value ? [] : [{ key: 'driver' as const, label: 'Driver', icon: mdiPowerPlugOutline }]),
 ]);
 const testing = ref(false);
 const saving = ref(false);
@@ -38,6 +38,7 @@ const downloading = ref(false);
 const engine = computed(() => app.types.find((t) => t.key === form.type));
 const fileBased = computed(() => !!engine.value?.fileBased);
 const isH2 = computed(() => form.type === 'H2');
+const keyValue = computed(() => !!engine.value?.keyValue);
 /** H2 can also be reached over the network (jdbc:h2:tcp://host:port/db), with its own user and password. */
 const h2Mode = ref<'file' | 'server'>('file');
 const h2Server = computed(() => isH2.value && h2Mode.value === 'server');
@@ -77,6 +78,8 @@ onMounted(async () => {
 
 function applyType(type: string, initial = false): void {
   form.type = type;
+  // a database name of an SQL engine means nothing to Redis, and the other way round
+  if (!initial && (type === 'Redis' || /^[0-9]*$/.test(form.database))) form.database = '';
   const t = app.types.find((x) => x.key === type);
   if (!t) return;
   if (t.fileBased) {
@@ -237,11 +240,12 @@ async function chooseDriver(d: DriverInfo): Promise<void> {
 
       <template v-if="(fileBased && !h2Server) || useUrl">
         <div class="field">
-          <label>{{ fileBased ? 'Database file' : 'JDBC URL' }}</label>
+          <label>{{ fileBased ? 'Database file' : keyValue ? 'Connection URL' : 'JDBC URL' }}</label>
           <div style="display: flex; gap: 8px">
             <input v-model="form.url" class="input mono" :placeholder="engine?.jdbcPrefix + (fileBased ? '/path/to/database' : '')" />
             <button v-if="fileBased" class="btn" @click="browse"><Icon :path="mdiFolderOpenOutline" /> Browse</button>
           </div>
+          <span v-if="keyValue" class="hint">redis://host:6379/0, or rediss:// to connect with TLS.</span>
           <span v-if="form.type === 'H2'" class="hint">Use jdbc:h2:mem:name for an in-memory database, or the path without the .mv.db extension.</span>
         </div>
       </template>
@@ -251,11 +255,12 @@ async function chooseDriver(d: DriverInfo): Promise<void> {
           <div class="field" style="flex: 0 0 110px"><label>Port</label><input v-model="form.port" class="input mono" /></div>
         </div>
         <div v-if="h2Server" class="field"><label>Database path or name</label><input v-model="form.database" class="input mono" placeholder="~/test  or  mem:test" /><span class="hint">What follows the host in jdbc:h2:tcp://host:port/…</span></div>
+        <div v-else-if="keyValue" class="field"><label>Database number <span class="hint">(optional)</span></label><input v-model="form.database" class="input mono" inputmode="numeric" placeholder="0" /></div>
         <div v-else class="field"><label>Database <span class="hint">(optional)</span></label><input v-model="form.database" class="input mono" placeholder="All databases" /></div>
       </template>
 
       <div v-if="hasCredentials" class="row">
-        <div class="field"><label>User</label><input v-model="form.username" class="input" autocomplete="off" /></div>
+        <div class="field"><label>User</label><input v-model="form.username" class="input" autocomplete="off" :placeholder="keyValue ? 'default' : ''" /></div>
         <div class="field">
           <label>Password</label>
           <div class="pw">
@@ -273,7 +278,7 @@ async function chooseDriver(d: DriverInfo): Promise<void> {
       </label>
       <label v-if="!fileBased" class="check-row" @click.prevent="useUrl = !useUrl">
         <span class="chk" :class="{ on: useUrl }"><Icon v-if="useUrl" :path="mdiCheck" :size="11" /></span>
-        Use a custom JDBC URL
+        {{ keyValue ? 'Use a connection URL (needed for TLS)' : 'Use a custom JDBC URL' }}
       </label>
     </div>
 

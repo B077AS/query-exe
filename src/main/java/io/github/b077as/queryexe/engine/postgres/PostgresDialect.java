@@ -27,6 +27,13 @@ public class PostgresDialect extends Dialect {
     }
 
 
+    // PostgreSQL refuses text for enum, inet and the like unless it is sent untyped
+    @Override
+    public Object generatedValue(String typeName, Object value) {
+        boolean plain = java.util.Set.of("text", "varchar", "bpchar", "char", "name").contains(typeName.toLowerCase(java.util.Locale.ROOT));
+        return !plain && value instanceof String text ? new io.github.b077as.queryexe.query.UntypedText(text) : value;
+    }
+
     private String[] dataTypes = new String[]{
             "BIGINT", "BIGSERIAL", "BIT(1)", "BIT VARYING(64)", "BOOLEAN",
             "BOX", "BYTEA", "CHARACTER(50)", "CHARACTER VARYING(255)", "CIDR",

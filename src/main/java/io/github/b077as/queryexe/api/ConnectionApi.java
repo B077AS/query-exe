@@ -4,6 +4,7 @@ import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Optional;
 import java.util.LinkedHashMap;
@@ -207,7 +208,8 @@ class ConnectionApi {
             entry.put("defaultPort", type.getDefaultPort());
             entry.put("fileBased", type.isFileBased());
             entry.put("jdbcPrefix", type.getJdbcPrefix());
-            entry.put("driver", driver(type.getDefaultDriverInfo()));
+            entry.put("keyValue", !type.isJdbc());
+            entry.put("driver", type.isJdbc() ? driver(type.getDefaultDriverInfo()) : null);
             out.add(entry);
         }
         return out;
@@ -283,6 +285,9 @@ class ConnectionApi {
         if (useUrl && customUrl.isEmpty()) {
             throw new IllegalArgumentException("Enter the database location, e.g. " + type.getJdbcPrefix() + "<path>.");
         }
+        if (!type.isJdbc() && !useUrl && !Params.optionalString(p, "database").trim().matches("[0-9]{0,5}")) {
+            throw new IllegalArgumentException("The Redis database is a number, usually 0 to 15.");
+        }
         if (type == ConnectionTypes.SQLServer && useUrl && !customUrl.toLowerCase().contains("selectmethod=cursor")) {
             customUrl += ";SelectMethod=cursor";
         }
@@ -291,7 +296,8 @@ class ConnectionApi {
         out.addProperty("dbType", type.name());
         out.addProperty("host", useUrl ? null : orDefault(Params.optionalString(p, "host"), "localhost"));
         out.addProperty("port", useUrl ? null : orDefault(Params.optionalString(p, "port"), type.getDefaultPort()));
-        out.addProperty("databaseName", useUrl ? null : Params.optionalString(p, "database").trim());
+        String database = Params.optionalString(p, "database").trim();
+        out.addProperty("databaseName", useUrl ? null : type.isJdbc() ? database : orDefault(database, "0"));
         out.addProperty("username", Params.optionalString(p, "username"));
         out.addProperty("customUrl", useUrl ? customUrl : null);
 
@@ -407,7 +413,9 @@ class ConnectionApi {
         if (connection.getPassword() == null && ConnectionTypes.SQLite.name().equals(connection.getDbType())) {
             connection.setPassword(""); // a SQLite file has no password to ask for
         }
-        boolean mustAsk = connection.getPassword() == null && !p.has("password");
+        // many Redis servers have no password: try without one and ask only when the server wants it
+        boolean redis = !connection.type().isJdbc();
+        boolean mustAsk = !redis && connection.getPassword() == null && !p.has("password");
         if (mustAsk && !DatabaseConnection.getInstance().hasConnection(id)) {
             return Map.of("needsPassword", true);
         }
@@ -418,7 +426,14 @@ class ConnectionApi {
             throw new IllegalStateException("Already connecting.");
         }
         try {
-            DatabaseConnection.getInstance().initialize(connection);
+            try {
+                DatabaseConnection.getInstance().initialize(connection);
+            } catch (SQLException e) {
+                if (redis && connection.getPassword() == null && String.valueOf(e.getMessage()).startsWith("NOAUTH")) {
+                    return Map.of("needsPassword", true);
+                }
+                throw e;
+            }
             if (p.has("remember") && Params.bool(p, "remember") && !given.isEmpty()) {
                 connections.getVault().store(id, given);
             }

@@ -768,6 +768,30 @@ public class PostgresReader extends SchemaReader {
     }
 
     @Override
+    public Map<String, List<String>> getEnumValues(String schemaName, String tableName) throws SQLException {
+        String sql = """
+                SELECT a.attname, e.enumlabel
+                FROM pg_attribute a
+                JOIN pg_class c ON c.oid = a.attrelid
+                JOIN pg_namespace n ON n.oid = c.relnamespace
+                JOIN pg_enum e ON e.enumtypid = a.atttypid
+                WHERE n.nspname = ? AND c.relname = ? AND a.attnum > 0 AND NOT a.attisdropped
+                ORDER BY a.attnum, e.enumsortorder
+                """;
+        Map<String, List<String>> out = new LinkedHashMap<>();
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, schemaName);
+            statement.setString(2, tableName);
+            try (ResultSet rs = statement.executeQuery()) {
+                while (rs.next()) {
+                    out.computeIfAbsent(rs.getString(1), k -> new ArrayList<>()).add(rs.getString(2));
+                }
+            }
+        }
+        return out;
+    }
+
+    @Override
     protected String[] metadataScope(String container) {
         return new String[] { null, container };
     }
