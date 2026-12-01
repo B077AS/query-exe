@@ -84,6 +84,8 @@ export const dialogs = reactive({
   tableEditor: null as null | { connectionId: string; container: string; table?: string },
   tableInfo: null as null | { connectionId: string; container: string; table: string },
   columnInfo: null as null | { connectionId: string; container: string; table: string; column: string },
+  /** Filling a table with generated rows; `running` while they are being written. */
+  generate: null as null | { connectionId: string; container: string; table: string; running?: boolean },
   script: null as null | { title: string; sql: string },
   /** A grid cell opened in the value viewer, with its full text (null = SQL NULL). */
   value: null as null | { grid: GridSnapshot; rowId: number; column: number; title: string; typeName: string; text: string | null; editable: boolean; binary?: BinaryValue },
@@ -520,6 +522,7 @@ async function mayQuit(): Promise<boolean> {
     if (tab.running) reasons.push('still running, will be stopped');
     if (reasons.length > 0) lines.push(`  ${tab.title}: ${reasons.join(', ')}`);
   }
+  if (dialogs.generate?.running) lines.push(`  Adding rows to ${dialogs.generate.table}: still running, will be stopped`);
   const shown = 8;
   if (lines.length > shown) lines.splice(shown, lines.length - shown, `  and ${lines.length - shown} more`);
   if (lines.length > 0 && !(await confirm('Quit QueryExe?', `Quitting loses this work:\n${lines.join('\n')}`, 'Quit', true))) return false;
@@ -641,7 +644,7 @@ export function initStore(): void {
   events.onFilesDropped(onFilesDropped);
   events.onCloseRequested((e) => void onCloseRequested(e));
   // a moving bar on the taskbar icon while any query runs
-  watch(() => app.tabs.some((t) => t.running), (busy) => void api.setBusy(busy).catch(() => {}));
+  watch(() => app.tabs.some((t) => t.running) || !!dialogs.generate?.running,(busy) => void api.setBusy(busy).catch(() => {}));
 }
 
 /** Files dropped on the window: each .sql file opens as a tab on the current connection. */

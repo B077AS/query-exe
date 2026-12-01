@@ -212,12 +212,23 @@ public abstract class SchemaReader {
         return new String[] { container, null };
     }
 
+    /** Where one table lives in JDBC metadata: {catalog, schema, table}. */
+    public String[] tableScope(String container, String table) {
+        String[] scope = metadataScope(container);
+        return new String[] { scope[0], scope[1], table };
+    }
+
+    /** The labels of the table's enum columns, by column name, for engines that have enums. */
+    public Map<String, List<String>> getEnumValues(String container, String table) throws SQLException {
+        return new LinkedHashMap<>();
+    }
+
     /** The indexes of one table from JDBC metadata, columns in key order. Engines with a better source override this. */
     public List<IndexData> getIndexes(String container, String table) throws SQLException {
-        String[] scope = metadataScope(container);
+        String[] scope = tableScope(container, table);
         DatabaseMetaData meta = connection.getMetaData();
         Set<String> pkColumns = new HashSet<>();
-        try (ResultSet rs = meta.getPrimaryKeys(scope[0], scope[1], table)) {
+        try (ResultSet rs = meta.getPrimaryKeys(scope[0], scope[1], scope[2])) {
             while (rs.next()) {
                 pkColumns.add(rs.getString("COLUMN_NAME"));
             }
@@ -225,7 +236,7 @@ public abstract class SchemaReader {
         Map<String, TreeMap<Integer, String>> columns = new LinkedHashMap<>();
         Map<String, Boolean> unique = new java.util.HashMap<>();
         Map<String, String> types = new java.util.HashMap<>();
-        try (ResultSet rs = meta.getIndexInfo(scope[0], scope[1], table, false, false)) {
+        try (ResultSet rs = meta.getIndexInfo(scope[0], scope[1], scope[2], false, false)) {
             while (rs.next()) {
                 String name = rs.getString("INDEX_NAME");
                 String column = rs.getString("COLUMN_NAME");
