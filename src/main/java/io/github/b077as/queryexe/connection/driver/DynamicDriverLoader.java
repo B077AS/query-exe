@@ -35,6 +35,9 @@ public class DynamicDriverLoader {
         try {
 
             for(ConnectionTypes connectionType: ConnectionTypes.values()){
+                if (!connectionType.isJdbc()) {
+                    continue;
+                }
                 registerDriver(connectionType.name(), (Driver) Class.forName(connectionType.getDefaultDriverInfo().getDriverClass()).getDeclaredConstructor().newInstance());
             }
 

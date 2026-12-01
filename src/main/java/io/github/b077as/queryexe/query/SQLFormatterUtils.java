@@ -41,7 +41,7 @@ public class SQLFormatterUtils {
             case MariaDB -> Dialect.MariaDb;
             case PostgreSQL -> Dialect.PostgreSql;
             case SQLServer -> Dialect.TSql;
-            case H2, SQLite -> Dialect.StandardSql;
+            case H2, SQLite, Redis -> Dialect.StandardSql;
         };
     }
 }

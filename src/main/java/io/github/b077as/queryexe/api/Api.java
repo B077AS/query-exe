@@ -40,6 +40,7 @@ public class Api {
         new MonitorApi().register(rpc);
         new QueryApi(workspace, chooser).register(rpc);
         new TabsApi().register(rpc);
+        new RedisApi().register(rpc);
         new GenerateApi(generator).register(rpc);
     }
 }
