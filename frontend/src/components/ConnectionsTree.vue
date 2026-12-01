@@ -3,7 +3,7 @@ import {
   mdiChevronDown, mdiChevronRight, mdiScriptTextOutline, mdiCollapseAllOutline, mdiContentCopy, mdiDatabase, mdiDatabaseOutline, mdiDatabasePlusOutline,
   mdiDeleteOutline, mdiFlashOutline, mdiFolderOutline, mdiFolderPlusOutline, mdiFormatListNumbered, mdiInformationOutline, mdiKeyVariant, mdiLanConnect,
   mdiLanDisconnect, mdiLinkVariant, mdiMagnify, mdiPencilOutline, mdiPin, mdiPinOutline, mdiPlay, mdiPlus, mdiRefresh, mdiSortAscending, mdiTable, mdiTableSearch, mdiFilePlusOutline,
-  mdiTableColumn, mdiSortAlphabeticalAscending, mdiViewAgendaOutline, mdiPaletteOutline, mdiTableMultiple, mdiTablePlus, mdiEyeOutline, mdiClose, mdiArrowLeft, mdiServerNetwork, mdiFolderOpenOutline, mdiGraphOutline, mdiChartLine,
+  mdiTableColumn, mdiSortAlphabeticalAscending, mdiViewAgendaOutline, mdiPaletteOutline, mdiTableMultiple, mdiTablePlus, mdiEyeOutline, mdiClose, mdiArrowLeft, mdiServerNetwork, mdiFolderOpenOutline, mdiGraphOutline, mdiChartLine, mdiDiceMultipleOutline,
 } from '@mdi/js';
 import {
   ContextMenuContent, ContextMenuItem, ContextMenuPortal, ContextMenuRoot, ContextMenuSeparator, ContextMenuSub, ContextMenuSubContent, ContextMenuSubTrigger,
@@ -538,6 +538,7 @@ function dragEnd(): void {
             <ContextMenuSeparator class="menu-sep" />
             <ContextMenuItem class="menu-item" @select="dialogs.tableInfo = { connectionId: ctx.connectionId!, container: ctx.container!, table: ctx.table! }"><Icon :path="mdiInformationOutline" /> Properties</ContextMenuItem>
             <ContextMenuItem class="menu-item" @select="dialogs.tableEditor = { connectionId: ctx.connectionId!, container: ctx.container!, table: ctx.table }"><Icon :path="mdiPencilOutline" /> Edit table</ContextMenuItem>
+            <ContextMenuItem class="menu-item" @select="dialogs.generate = { connectionId: ctx.connectionId!, container: ctx.container!, table: ctx.table! }"><Icon :path="mdiDiceMultipleOutline" /> Generate data…</ContextMenuItem>
             <ContextMenuItem class="menu-item" @select="copyText(ctx.table!)"><Icon :path="mdiContentCopy" /> Copy name</ContextMenuItem>
             <ContextMenuSeparator class="menu-sep" />
             <ContextMenuItem class="menu-item danger" @select="dropTable(ctx)"><Icon :path="mdiDeleteOutline" /> Drop table</ContextMenuItem>

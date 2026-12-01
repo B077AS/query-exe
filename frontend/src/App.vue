@@ -10,6 +10,7 @@ import ConnectionDialog from './components/ConnectionDialog.vue';
 import DiagramDialog from './components/DiagramDialog.vue';
 import MonitorDialog from './components/MonitorDialog.vue';
 import FolderDialog from './components/FolderDialog.vue';
+import GenerateDialog from './components/GenerateDialog.vue';
 import NewContainerDialog from './components/NewContainerDialog.vue';
 import PasswordDialog from './components/PasswordDialog.vue';
 import PromptDialog from './components/PromptDialog.vue';
@@ -49,6 +50,7 @@ onMounted(async () => {
   <TableEditor v-if="dialogs.tableEditor" :connection-id="dialogs.tableEditor.connectionId" :container="dialogs.tableEditor.container" :table="dialogs.tableEditor.table" />
   <TableInfoDialog v-if="dialogs.tableInfo" />
   <ColumnInfoDialog v-if="dialogs.columnInfo" />
+  <GenerateDialog v-if="dialogs.generate" />
   <DiagramDialog v-if="dialogs.diagram" />
   <MonitorDialog v-if="dialogs.monitor" :key="dialogs.monitor.connectionId" />
   <ScriptDialog v-if="dialogs.script" />

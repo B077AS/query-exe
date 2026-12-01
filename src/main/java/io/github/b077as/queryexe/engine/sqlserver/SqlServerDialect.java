@@ -58,6 +58,25 @@ public class SqlServerDialect extends Dialect {
     }
 
     @Override
+    public String qualifyContainerTable(String container, String table) {
+        String[] parts = parseSchemaAndTable(table);
+        String name = quoteIdentifier(parts[0]) + "." + quoteIdentifier(parts[1]);
+        return container == null || container.isEmpty() ? name : quoteIdentifier(container) + "." + name;
+    }
+
+    // the referenced table already carries its schema, so only the database goes in front
+    @Override
+    public String qualifyReference(String container, io.github.b077as.queryexe.schema.ForeignKeyData key) {
+        String database = key.getReferenceCatalog() == null || key.getReferenceCatalog().isEmpty() ? container : key.getReferenceCatalog();
+        return qualifyContainerTable(database, key.getReferenceTable());
+    }
+
+    @Override
+    public String analyzeStatement(String qualifiedTable) {
+        return "UPDATE STATISTICS " + qualifiedTable;
+    }
+
+    @Override
     public SqlSyntax getSqlSyntax() {
         return SqlSyntax.SQLSERVER;
     }

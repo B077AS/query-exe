@@ -341,6 +341,60 @@ export interface SavedTabs {
   active: number;
 }
 
+// ---- generating rows ------------------------------------------------------------------------------------------------
+
+export interface GenRule {
+  kind: string;
+  /** The settings of that kind, all as text. */
+  options: Record<string, string>;
+  /** Share of rows left NULL, 0 to 100. */
+  nullPercent: number;
+}
+
+export interface GenColumn {
+  name: string;
+  type: string;
+  primaryKey: boolean;
+  unique: boolean;
+  notNull: boolean;
+  /** "table.column" for a foreign key column. */
+  references?: string;
+  /** The generator kinds that make sense for this column. */
+  kinds: string[];
+  rule: GenRule;
+}
+
+export interface GenPreview {
+  columns: string[];
+  rows: (string | null)[][];
+  bytesPerRow: number;
+}
+
+export interface GenRequest {
+  connectionId: string;
+  container: string;
+  table: string;
+  rows: number;
+  batch: number;
+  seed: number;
+  rules: Record<string, GenRule>;
+}
+
+export interface GenFinished {
+  jobId: string;
+  status: 'done' | 'stopped' | 'failed';
+  inserted: number;
+  millis: number;
+  error?: string;
+  /** Rows in the table now (absent when the run failed before it could count them). */
+  rowCount?: number;
+  /** Whether the table's statistics were refreshed. */
+  statistics?: boolean;
+  sizeMb?: number;
+  /** The added rows, when a growing key tells them apart. */
+  range?: { column: string; from?: string; upTo: string };
+}
+
 // ---- execution plans ------------------------------------------------------------------------------------------------
 
 export interface PlanNode {
@@ -457,6 +511,15 @@ export const api = {
     call<{ path?: string; cancelled?: boolean }>('grid.export', rows ? { gridId, format, rows } : { gridId, format }),
   gridCopy: (gridId: string, rows?: number[]) => call<{ text: string }>('grid.copy', rows ? { gridId, rows } : { gridId }),
 
+  generateDescribe: (connectionId: string, container: string, table: string) =>
+    call<{ rowCount: number; columns: GenColumn[] }>('generate.describe', { connectionId, container, table }),
+  generatePreview: (request: GenRequest) => call<GenPreview>('generate.preview', { ...request }),
+  generateTest: (request: GenRequest) => call<{ rows: number }>('generate.test', { ...request }),
+  generateRun: (jobId: string, request: GenRequest) => call<{ ok: boolean }>('generate.run', { jobId, ...request }),
+  generateCancel: (jobId: string) => call<{ ok: boolean }>('generate.cancel', { jobId }),
+  generateRemoveRows: (jobId: string) => call<{ deleted: number }>('generate.removeRows', { jobId }),
+  generateForget: (jobId: string) => call<{ ok: boolean }>('generate.forget', { jobId }),
+
   loadTabs: () => call<SavedTabs>('tabs.load'),
   saveTabs: (tabs: SavedTabs) => call<{ ok: boolean }>('tabs.save', { ...tabs }),
 
@@ -476,6 +539,8 @@ export const events = {
   onResult: (cb: (e: QueryResultEvent) => void) => onEvent<QueryResultEvent>('query.result', cb),
   onFinished: (cb: (e: QueryFinishedEvent) => void) => onEvent<QueryFinishedEvent>('query.finished', cb),
   onTransaction: (cb: (e: TxState) => void) => onEvent<TxState>('query.transaction', cb),
+  onGenerateProgress: (cb: (e: { jobId: string; inserted: number; millis: number }) => void) => onEvent('generate.progress', cb),
+  onGenerateFinished: (cb: (e: GenFinished) => void) => onEvent<GenFinished>('generate.finished', cb),
   onFilesDropped: (cb: (e: { files: { path: string; name: string }[] }) => void) => onEvent('files.dropped', cb),
   onStarted: (cb: (e: { tabId: string; runId: string; count: number }) => void) => onEvent('query.started', cb),
 };

@@ -52,6 +52,16 @@ public class MySqlDialect extends Dialect {
     }
 
     @Override
+    public boolean flagsDefaultsAsGenerated() {
+        return true;
+    }
+
+    @Override
+    public String analyzeStatement(String qualifiedTable) {
+        return "ANALYZE TABLE " + qualifiedTable;
+    }
+
+    @Override
     public String generateDefaultsOnlyInsert(String qualifiedTable) {
         return "INSERT INTO " + qualifiedTable + " () VALUES ()";
     }

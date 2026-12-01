@@ -51,6 +51,28 @@ public class SqliteDialect extends Dialect {
         return SqlSyntax.SQLITE;
     }
 
+    // SQLite has no date or decimal types: dates are kept as text it can compare and sort, decimals as numbers
+    @Override
+    public Object generatedValue(String typeName, Object value) {
+        if (value instanceof java.time.LocalDateTime moment) {
+            return moment.format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+        }
+        if (value instanceof java.time.temporal.Temporal) {
+            return value.toString();
+        }
+        return value instanceof java.math.BigDecimal number ? number.doubleValue() : value;
+    }
+
+    @Override
+    public boolean numbersIntegerPrimaryKey() {
+        return true;
+    }
+
+    @Override
+    public boolean reportsColumnSizes() {
+        return false;
+    }
+
     @Override
     public String generateSelectScript(String tableName, String databaseName, int limit) {
         String target = databaseName != null && !databaseName.isBlank()
