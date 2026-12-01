@@ -154,7 +154,7 @@ export function answerFolder(answer: FolderAnswer | null): void {
 
 /** The two letters shown for an engine (tree, menus). */
 export function engineBadge(type: string): string {
-  return ({ PostgreSQL: 'PG', MySQL: 'MY', MariaDB: 'MA', SQLServer: 'MS', SQLite: 'SQ', H2: 'H2' } as Record<string, string>)[type] ?? type.slice(0, 2).toUpperCase();
+  return ({ PostgreSQL: 'PG', MySQL: 'MY', MariaDB: 'MA', SQLServer: 'MS', SQLite: 'SQ', H2: 'H2', Redis: 'RD' } as Record<string, string>)[type] ?? type.slice(0, 2).toUpperCase();
 }
 
 /** A long name cut in the middle: names often differ only at the end ("billing-prod", "billing-test"). */

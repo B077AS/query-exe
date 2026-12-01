@@ -25,6 +25,7 @@ const view = (): InstanceType<typeof QueryTabView> | undefined => (current.value
 const sessionName = computed(() => (current.value ? infoOf(current.value.connectionId)?.name ?? '' : ''));
 const currentDb = computed(() => (current.value ? app.sessions[current.value.connectionId]?.current ?? '' : ''));
 /** The connection of the tab in front when it is not open (a restored tab, or after a disconnect). */
+const redis = computed(() => !!current.value && infoOf(current.value.connectionId)?.type === 'Redis');
 const closed = computed(() => {
   const info = current.value ? infoOf(current.value.connectionId) : undefined;
   return info && !app.sessions[info.id] ? info : null;
@@ -99,10 +100,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
           <Icon :path="current?.running ? mdiLoading : mdiPlay" class="play" :class="{ spin: current?.running }" />Run <span class="kbd">Ctrl ↵</span>
         </button>
         <button class="btn" :disabled="!current || current.running" @click="view()?.runStatement()"><Icon :path="mdiPlayOutline" class="play" />Run statement <span class="kbd">Ctrl ⇧ ↵</span></button>
-        <button class="btn" :disabled="!current || current.running" title="Show how the statement would run" @click="view()?.explain()"><Icon :path="mdiFileTreeOutline" />Explain</button>
+        <button v-if="!redis" class="btn" :disabled="!current || current.running" title="Show how the statement would run" @click="view()?.explain()"><Icon :path="mdiFileTreeOutline" />Explain</button>
         <button class="btn" :disabled="!current || !current.running" @click="current && cancelTab(current)"><Icon :path="mdiStop" />Stop</button>
-        <i class="vsep" />
-        <Seg :model-value="current?.tx.manual ? 'manual' : 'auto'" :disabled="!current || current.running" :options="[{ value: 'auto', label: 'Auto-commit' }, { value: 'manual', label: 'Manual' }]"
+        <i v-if="!redis" class="vsep" />
+        <Seg v-if="!redis" :model-value="current?.tx.manual ? 'manual' : 'auto'" :disabled="!current || current.running" :options="[{ value: 'auto', label: 'Auto-commit' }, { value: 'manual', label: 'Manual' }]"
           @update:model-value="current && setTxMode(current, $event === 'manual')" />
         <template v-if="current?.tx.manual">
           <button class="ib commit" :class="{ on: current.tx.pending > 0 }" :disabled="current.running || current.tx.pending === 0"
@@ -118,7 +119,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
         <span v-if="current" class="pill" title="Connection and database in use"><Icon :path="mdiDatabaseOutline" :size="13" />{{ sessionName }}<template v-if="currentDb"><i class="vsep" />{{ currentDb }}</template></span>
         <button class="ib" title="Open file (Ctrl+O)" :disabled="!current" @click="view()?.openFile()"><Icon :path="mdiFolderOpenOutline" /></button>
         <button class="ib" title="Save (Ctrl+S)" :disabled="!current" @click="view()?.save()"><Icon :path="mdiContentSaveOutline" /></button>
-        <button class="ib" title="Format SQL (Ctrl+Shift+F)" :disabled="!current" @click="view()?.format()"><Icon :path="mdiFormatAlignLeft" /></button>
+        <button v-if="!redis" class="ib" title="Format SQL (Ctrl+Shift+F)" :disabled="!current" @click="view()?.format()"><Icon :path="mdiFormatAlignLeft" /></button>
         <button class="ib" title="Settings (Ctrl+,)" @click="dialogs.settings = true"><Icon :path="mdiCogOutline" /></button>
       </div>
 

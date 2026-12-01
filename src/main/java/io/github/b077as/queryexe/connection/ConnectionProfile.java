@@ -41,7 +41,13 @@ public class ConnectionProfile {
                                            String databaseName, String username, String password, DriverInfo driverInfo) {
         return ConnectionProfile.builder().id(id).connectionName(connectionName).dbType(dbType).baseUrl(baseUrl).host(host).port(port)
                 .databaseName(databaseName).username(username).password(password).driverInfo(driverInfo)
-                .fullUrl(String.format(baseUrl, host, port, databaseName)).customJdbc(false).build();
+                .fullUrl(String.format(baseUrl, bracketed(dbType, host), port, databaseName)).customJdbc(false).build();
+    }
+
+    /** A Redis URL needs brackets around an IPv6 address such as ::1. */
+    private static String bracketed(String dbType, String host) {
+        boolean bare = "Redis".equals(dbType) && host != null && host.indexOf(':') >= 0 && !host.startsWith("[");
+        return bare ? "[" + host + "]" : host;
     }
 
     /** A profile that uses a JDBC URL typed by the user as it is. */

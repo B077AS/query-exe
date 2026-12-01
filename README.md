@@ -73,6 +73,17 @@
 - Move to another computer with connection export and import (encrypted when passwords are included)
 - Watch a server live: activity charts, running sessions and blocking locks
 
+### Explore Redis
+
+- Browse keys grouped by prefix, loaded in batches so large databases stay responsive
+- Open a key to see it as a table: strings, hashes, lists, sets, sorted sets and streams
+- Type Redis commands with suggestions, and read replies as a grid or `redis-cli` style text
+- Press Enter in the filter box to search the server, with patterns such as `cart:10*`
+
+- Edit values in the grid and apply them in one transaction, or change a key's expiry, rename it and delete it
+
+Single servers only for now (no Cluster or Sentinel).
+
 ### Make it yours
 
 Light, dark or system theme, nine accent colours, and keyboard shortcuts for the common actions.
@@ -86,7 +97,7 @@ Light, dark or system theme, nine accent colours, and keyboard shortcuts for the
 
 ## Supported databases
 
-Drivers are included, so you can connect right away.
+Drivers are included, so you can connect right away. Redis is supported too, as described above.
 
 | Database | Included JDBC driver |
 |---|---|
@@ -172,6 +183,7 @@ mvn clean package       # build target/query-exe-<version>.jar
 | `schema/` | The structure shown in the connection tree |
 | `query/` | Script execution, editable results, plans, export |
 | `generate/` | Test data generation |
+| `redis/` | Redis connections, key browsing and commands |
 | `monitor/` | The server monitor |
 | `store/` | Settings, tabs and recent files |
 

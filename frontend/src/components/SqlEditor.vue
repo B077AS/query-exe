@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {
-  acceptCompletion, autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap,
+  acceptCompletion, autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap, type CompletionSource,
 } from '@codemirror/autocomplete';
 import { defaultKeymap, history, historyKeymap, indentWithTab, selectAll as cmSelectAll, toggleComment } from '@codemirror/commands';
 import { MariaSQL, MSSQL, MySQL, PostgreSQL, SQLite, StandardSQL, type SQLDialect } from '@codemirror/lang-sql';
@@ -13,6 +13,7 @@ import { Decoration, drawSelection, EditorView, keymap, lineNumbers, type Decora
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { highlight } from '../highlight';
 import { sqlCompletions } from '../sql/completion';
+import { redisCompletions, redisLanguage } from '../redis/editor';
 import type { CatalogTable } from '../sql/context';
 import { tableLinks } from '../sql/tableLink';
 import type { RunRequest } from '../store';
@@ -22,6 +23,8 @@ const props = defineProps<{
   engine: string;
   /** The tables and views of the connection, for suggestions and Ctrl+click. */
   catalog: CatalogTable[];
+  /** The loaded key names of a Redis connection, for suggestions. */
+  keys?: string[];
   fontSize: number;
   wordWrap: boolean;
   errorRange: { from: number; to: number } | null;
@@ -46,8 +49,10 @@ const dialects = { PostgreSQL, MySQL, MariaDB: MariaSQL, SQLServer: MSSQL, SQLit
 
 const dialect = (): SQLDialect => dialects[props.engine as keyof typeof dialects] ?? StandardSQL;
 /** The language alone, without lang-sql's own suggestions: they do not look at where the caret is. */
-const languageFor = (): LanguageSupport => new LanguageSupport(dialect().language);
-const completions = sqlCompletions(dialect, () => props.engine, () => props.catalog);
+const languageFor = (): LanguageSupport => (props.engine === 'Redis' ? redisLanguage : new LanguageSupport(dialect().language));
+const sqlSource = sqlCompletions(dialect, () => props.engine, () => props.catalog);
+const redisSource = redisCompletions(() => props.keys ?? []);
+const completions: CompletionSource = (context) => (props.engine === 'Redis' ? redisSource : sqlSource)(context);
 
 const setError = StateEffect.define<{ from: number; to: number } | null>();
 const errorField = StateField.define<DecorationSet>({

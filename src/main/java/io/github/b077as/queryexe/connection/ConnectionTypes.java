@@ -115,6 +115,17 @@ public enum ConnectionTypes {
             "org.xerial",
             "sqlite-jdbc",
             "jdbc:sqlite:"
+    ),
+    /** Not a SQL database: no dialect, schema reader or JDBC driver. See the {@code redis} package. */
+    Redis(
+            null, null, () -> null,
+            "redis://%s:%s/%s",
+            "6379",
+            DatabaseStructure.KEY_VALUE,
+            null,
+            null,
+            null,
+            "redis://"
     );
 
     private Dialect dialect;
@@ -158,8 +169,14 @@ public enum ConnectionTypes {
         return mode == DatabaseStructure.FILE;
     }
 
+    /** Whether this engine is reached through JDBC and speaks SQL. */
+    public boolean isJdbc() {
+        return mode != DatabaseStructure.KEY_VALUE;
+    }
+
     public enum DatabaseStructure {
         SERVER,
-        FILE
+        FILE,
+        KEY_VALUE
     }
 }

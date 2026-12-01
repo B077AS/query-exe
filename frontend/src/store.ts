@@ -14,6 +14,7 @@ import {
   type SchemaTree,
   type TreeContainer,
 } from './api';
+import { loadRedis, type RedisTree } from './redis/keys';
 import { flushDrafts, startAutosave } from './drafts';
 import { answerConfirm, answerTransaction, askTransaction, confirm, confirmState, fail, prefs, toast, txAsk } from './ui';
 
@@ -23,6 +24,7 @@ import { answerConfirm, answerTransaction, askTransaction, confirm, confirmState
 export type ResultItem =
   | { key: number; kind: 'grid'; sql: string; grid: GridSnapshot }
   | { key: number; kind: 'count'; sql: string; count: number; millis: number }
+  | { key: number; kind: 'text'; sql: string; text: string; millis: number }
   | { key: number; kind: 'error'; sql: string; message: string; from: number; to: number };
 
 export interface QueryTab {
@@ -51,6 +53,8 @@ export interface Session {
   tree: SchemaTree | null;
   loadingTree: boolean;
   current: string | null;
+  /** Set for a Redis connection, which has databases of keys instead of a tree of tables. */
+  redis?: RedisTree;
 }
 
 export const app = reactive({
@@ -108,6 +112,8 @@ const queryCounters: Record<string, number> = {};
 let autoTab: string | null = null;
 
 export const infoOf = (connectionId: string): ConnectionInfo | undefined => app.connections.find((c) => c.id === connectionId);
+
+export const isRedis = (connectionId: string | undefined): boolean => !!connectionId && infoOf(connectionId)?.type === 'Redis';
 
 export function activeTab(): QueryTab | null {
   return app.tabs.find((t) => t.id === app.activeTab) ?? null;
@@ -206,6 +212,7 @@ function showTabFor(connectionId: string): void {
 const loadSeq: Record<string, number> = {};
 
 export async function loadTree(session: Session): Promise<void> {
+  if (session.info.type === 'Redis') return loadRedis(session);
   const seq = (loadSeq[session.connectionId] = (loadSeq[session.connectionId] ?? 0) + 1);
   session.loadingTree = true;
   try {
@@ -379,6 +386,8 @@ function onResult(event: QueryResultEvent): void {
     tab.items.push({ key: resultKey++, kind: 'grid', sql: event.sql, grid: event.grid });
   } else if (event.kind === 'count') {
     tab.items.push({ key: resultKey++, kind: 'count', sql: event.sql, count: event.count, millis: event.millis });
+  } else if (event.kind === 'text') {
+    tab.items.push({ key: resultKey++, kind: 'text', sql: event.sql, text: event.text, millis: event.millis });
   } else {
     tab.items.push({ key: resultKey++, kind: 'error', sql: event.sql, message: event.message, from: event.from, to: event.to });
     tab.errorRange = { from: event.from, to: event.to };
@@ -401,6 +410,10 @@ function onFinished(event: QueryFinishedEvent): void {
   if (event.lostTransaction) toast('error', 'Connection was lost', 'The open transaction was rolled back by the database. Run the statements again.');
   if (!session) return;
   if (event.schema) session.current = event.schema;
+  if (session.redis) {
+    if (event.structureChanged) void loadRedis(session);
+    return;
+  }
   if (event.databasesChanged) {
     void loadTree(session);
   } else if (event.structureChanged) {
@@ -559,6 +572,7 @@ export function replaceGrid(grid: GridSnapshot, fresh: GridSnapshot): void {
   grid.rows = fresh.rows;
   grid.pending = fresh.pending;
   grid.truncated = fresh.truncated;
+  grid.redisKey = fresh.redisKey;
 }
 
 // ---- opening things -----------------------------------------------------------------------------------------------

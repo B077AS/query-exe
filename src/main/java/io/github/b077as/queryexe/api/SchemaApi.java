@@ -22,6 +22,7 @@ import io.github.b077as.queryexe.query.SQLFormatterUtils;
 import io.github.b077as.queryexe.query.ScriptRunner;
 import io.github.b077as.queryexe.query.Workspace;
 import io.github.b077as.queryexe.query.SqlSplitter;
+import io.github.b077as.queryexe.redis.RedisClient;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -42,6 +43,11 @@ class SchemaApi {
             return out;
         });
         rpc.on("schema.use", JsonObject.class, p -> {
+            RedisClient redis = DatabaseConnection.getInstance().redis(Params.string(p, "connectionId"));
+            if (redis != null) {
+                redis.select(Integer.parseInt(Params.string(p, "container").substring("db".length())));
+                return Map.of("ok", true);
+            }
             catalog.read(Params.string(p, "connectionId"), c -> {
                 c.useDatabase(Params.string(p, "container"));
                 return null;

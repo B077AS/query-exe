@@ -17,7 +17,23 @@ export interface EngineType {
   defaultPort: string;
   fileBased: boolean;
   jdbcPrefix: string;
-  driver: DriverInfo;
+  /** Redis: keys and commands instead of tables and SQL. */
+  keyValue: boolean;
+  /** Absent for an engine that has no JDBC driver. */
+  driver?: DriverInfo;
+}
+
+export interface RedisDatabase {
+  index: number;
+  keys: number;
+}
+export interface RedisKey {
+  name: string;
+  /** The key as an argument of a command (quoted where needed). */
+  arg: string;
+  type: string;
+  /** Seconds left, -1 when the key does not expire. */
+  ttl: number;
 }
 
 export interface ConnectionInfo {
@@ -199,6 +215,10 @@ export interface GridSnapshot {
   table: string | null;
   millis: number;
   pending: Pending;
+  /** "redis" for the reply of a Redis command. */
+  source?: string;
+  /** The key an editable Redis result shows. */
+  redisKey?: { arg: string; database: number; ttl: number; oneValue: boolean };
 }
 /** A binary cell as the value viewer shows it; absent parts are null or left out. */
 export interface BinaryValue {
@@ -224,6 +244,7 @@ export type TextStyle = 'mysql' | 'psql' | 'box';
 export type QueryResultEvent =
   | { tabId: string; runId: string; index: number; sql: string; kind: 'grid'; grid: GridSnapshot }
   | { tabId: string; runId: string; index: number; sql: string; kind: 'count'; count: number; millis: number }
+  | { tabId: string; runId: string; index: number; sql: string; kind: 'text'; text: string; millis: number }
   | { tabId: string; runId: string; index: number; sql: string; kind: 'error'; message: string; from: number; to: number };
 
 export interface QueryFinishedEvent {
@@ -460,6 +481,16 @@ export const api = {
   reconnect: (id: string) => call<{ ok: boolean }>('connections.reconnect', { id }),
   drivers: (type: string) => call<DriverInfo[]>('drivers.list', { type }),
   downloadDriver: (driver: DriverInfo) => call<{ ok: boolean }>('drivers.download', { ...driver }),
+
+  redisDatabases: (connectionId: string) => call<{ databases: RedisDatabase[]; current: number }>('redis.databases', { connectionId }),
+  redisKeys: (connectionId: string, database: number, cursor: string, match = '') =>
+    call<{ keys: RedisKey[]; cursor: string; total: number }>('redis.keys', { connectionId, database, cursor, match }),
+
+  /** `seconds` -1 removes the expiry. */
+  redisExpire: (connectionId: string, database: number, key: string, seconds: number) =>
+    call<{ ok: boolean }>('redis.expire', { connectionId, database, key, seconds: String(seconds) }),
+  redisRename: (connectionId: string, database: number, key: string, to: string) => call<{ arg: string }>('redis.rename', { connectionId, database, key, to }),
+  redisDelete: (connectionId: string, database: number, key: string) => call<{ ok: boolean }>('redis.delete', { connectionId, database, key }),
 
   loadSchema: (connectionId: string) => call<SchemaTree>('schema.load', { connectionId }),
   reloadContainer: (connectionId: string, container: string) => call<TreeContainer>('schema.reload', { connectionId, container }),

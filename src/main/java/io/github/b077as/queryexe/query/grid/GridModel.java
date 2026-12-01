@@ -52,27 +52,27 @@ public class GridModel implements RowTarget {
     @Getter
     private long executionTime;
 
-    private List<Column> columns = new ArrayList<>();
-    private List<String> columnNames = new ArrayList<>();
-    private List<Integer> columnSqlTypes = new ArrayList<>();
-    private List<String> columnTypeNames = new ArrayList<>();
+    List<Column> columns = new ArrayList<>();
+    List<String> columnNames = new ArrayList<>();
+    List<Integer> columnSqlTypes = new ArrayList<>();
+    List<String> columnTypeNames = new ArrayList<>();
     /** Grid columns that map to a real table column (expression columns have nothing to read back). */
     private List<Integer> tableColumnIndexes = new ArrayList<>();
 
-    private String tableName;
+    String tableName;
     /** Quoted, schema/catalog-qualified target taken from the result-set metadata, used in every generated statement. */
     private String qualifiedTableName;
     private Set<String> primaryKeyColumns = new LinkedHashSet<>();
     private Map<String, String> primaryKeyActualNames = new LinkedHashMap<>();
-    private boolean editable;
+    boolean editable;
     @Getter
-    private boolean truncated;
+    boolean truncated;
 
-    private int nextRowId = 1;
-    private List<Row> rows = new ArrayList<>();
+    int nextRowId = 1;
+    List<Row> rows = new ArrayList<>();
     /** The rows as last loaded or applied; Revert returns to them. */
-    private List<Row> loadedRows = new ArrayList<>();
-    private Map<Row, LoadedValues> loadedValues = new IdentityHashMap<>();
+    List<Row> loadedRows = new ArrayList<>();
+    Map<Row, LoadedValues> loadedValues = new IdentityHashMap<>();
     private Map<Row, RowEdit> rowEdits = new IdentityHashMap<>();
     private List<QueryData> updateQueries = new ArrayList<>();
 
@@ -94,10 +94,10 @@ public class GridModel implements RowTarget {
     /** A row of the grid. {@code original} keeps the typed values for write-back, {@code text} is what is shown. */
     public static final class Row {
         @Getter
-        private int id;
-        private Object[] original;
-        private String[] text;
-        private boolean newRow;
+        int id;
+        Object[] original;
+        String[] text;
+        boolean newRow;
         private QueryData pendingInsert;
 
         Row(int id, Object[] original, String[] text) {
@@ -139,6 +139,18 @@ public class GridModel implements RowTarget {
         private String table;
         private long millis;
         private Pending pending;
+        /** "redis" for the reply of a Redis command; null for the result of a query. */
+        private String source;
+        /** The key an editable Redis result shows; null for anything else. */
+        private RedisKey redisKey;
+    }
+
+    /**
+     * @param arg       the key as an argument of a command
+     * @param ttl       seconds left, -1 when it does not expire
+     * @param oneValue  true for a string: there are no entries to add or delete
+     */
+    public record RedisKey(String arg, int database, long ttl, boolean oneValue) {
     }
 
     /** The outcome of an edit: the rows that changed (or appeared), the ones that left the grid, and the new totals. */
@@ -153,7 +165,7 @@ public class GridModel implements RowTarget {
         private int focusRow;
     }
 
-    private static final class LoadedValues {
+    static final class LoadedValues {
         Object[] original;
         String[] text;
 
@@ -236,6 +248,13 @@ public class GridModel implements RowTarget {
         }
         resultSet.close();
         this.truncated = maxRows > 0 && rows.size() >= maxRows;
+    }
+
+    /** For a grid that is not read from a JDBC result set (see {@link RedisGridModel}). */
+    GridModel(String id, long executionTime, ConnectionProfile connectionObject) {
+        this.id = id;
+        this.executionTime = executionTime;
+        this.connectionObject = connectionObject;
     }
 
     /** Reads one cell: [0] the typed value kept for write-back, [1] the text shown in the grid. */
@@ -396,7 +415,7 @@ public class GridModel implements RowTarget {
             dtos.add(dto(row));
         }
         return new Snapshot(id, Collections.unmodifiableList(columns), dtos, editable, truncated,
-                tableName, executionTime, pending());
+                tableName, executionTime, pending(), null, null);
     }
 
     /** The full text of one cell (the page only gets {@link #DISPLAY_LIMIT} characters). */
@@ -439,7 +458,7 @@ public class GridModel implements RowTarget {
         return new Pending(updates, inserts, Math.max(0, deletes));
     }
 
-    private RowDto dto(Row row) {
+    RowDto dto(Row row) {
         String[] shown = new String[row.text.length];
         for (int i = 0; i < shown.length; i++) {
             String value = row.text[i];
@@ -450,7 +469,7 @@ public class GridModel implements RowTarget {
         return new RowDto(row.id, shown, row.newRow, changed);
     }
 
-    private Row find(int rowId) {
+    Row find(int rowId) {
         for (Row row : rows) {
             if (row.id == rowId) {
                 return row;
@@ -841,7 +860,7 @@ public class GridModel implements RowTarget {
         }
     }
 
-    private Patch patchOf(List<Row> changed, List<Integer> removed) {
+    Patch patchOf(List<Row> changed, List<Integer> removed) {
         List<RowDto> dtos = new ArrayList<>();
         for (Row row : changed) {
             dtos.add(dto(row));

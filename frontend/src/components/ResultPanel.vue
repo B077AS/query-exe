@@ -55,6 +55,14 @@ const summary = computed(() => {
           <pre class="sql selectable mono">{{ item.sql }}</pre>
         </div>
       </div>
+      <div v-else-if="item && item.kind === 'text'" class="msg ok">
+        <Icon :path="mdiCheckCircleOutline" :size="20" />
+        <div style="min-width: 0">
+          <pre class="reply selectable mono">{{ item.text }}</pre>
+          <div class="hint">Query {{ item.millis }} ms</div>
+          <pre class="sql selectable mono">{{ item.sql }}</pre>
+        </div>
+      </div>
       <div v-else-if="item && item.kind === 'error'" class="msg bad">
         <Icon :path="mdiAlertCircleOutline" :size="20" />
         <div style="min-width: 0">
@@ -88,5 +96,6 @@ const summary = computed(() => {
 .t { font-weight: 600; }
 pre { margin: 6px 0; white-space: pre-wrap; word-break: break-word; font-size: 12px; user-select: text; }
 .err { color: var(--danger); }
+.reply { margin-top: 0; font-size: 13px; font-weight: 600; }
 .sql { color: var(--text-2); max-height: 160px; overflow: auto; background: var(--bg-side); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px; }
 </style>

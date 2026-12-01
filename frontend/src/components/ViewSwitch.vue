@@ -16,7 +16,7 @@ const styleLabel = computed(() => TEXT_STYLES.find((s) => s.value === textStyle.
 
 <template>
   <div class="switch">
-    <DropdownMenuRoot v-if="view.asText">
+    <DropdownMenuRoot v-if="view.asText && grid.source !== 'redis'">
       <DropdownMenuTrigger class="style" title="Text style">{{ styleLabel }}<Icon :path="mdiChevronDown" :size="13" /></DropdownMenuTrigger>
       <DropdownMenuPortal>
         <DropdownMenuContent class="menu" align="end" :side-offset="4">
