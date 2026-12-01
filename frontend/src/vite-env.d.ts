@@ -13,6 +13,8 @@ interface Window {
     accent: string;
     version: string;
     dev: boolean;
+    /** True when this page takes the place of an earlier one. */
+    reloaded: boolean;
     ui: Record<string, unknown>;
   };
 }

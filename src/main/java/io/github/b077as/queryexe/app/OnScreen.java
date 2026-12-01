@@ -24,7 +24,11 @@ public final class OnScreen {
     }
 
     public static void show(Application app, WebWindow window) {
-        window.show(); // harmless if the window is already showing
+        // Showing brings the window to the front, which is wanted when it first appears and never again: the fallback timer
+        // and a reloaded page must not pull it over whatever the user switched to since.
+        if (!window.isVisible()) {
+            window.show();
+        }
         if (!Jpack.isAvailable() || !SAID.compareAndSet(false, true)) {
             return;
         }

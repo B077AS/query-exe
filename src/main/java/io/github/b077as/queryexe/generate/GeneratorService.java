@@ -10,6 +10,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
 
@@ -350,10 +351,15 @@ public class GeneratorService {
         }
     }
 
-    /** The page that asked for the runs is gone. */
-    public void cancelAll() {
-        jobs.keySet().forEach(this::cancel);
+    /**
+     * The page that asked for the runs is gone. Does not wait for a database: the runs are marked as stopped at once, and the
+     * returned future completes when their running statements are cancelled.
+     */
+    public CompletableFuture<Void> cancelAll() {
+        List<Job> gone = new ArrayList<>(jobs.values());
+        gone.forEach(job -> job.stopped = true);
         jobs.values().removeIf(j -> j.finished);
+        return CompletableFuture.runAsync(() -> gone.forEach(Job::stop), Async::run);
     }
 
     /** Deletes the rows a finished run added. */

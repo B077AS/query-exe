@@ -235,8 +235,12 @@ public class RedisWorkspace {
         List<CompletableFuture<Void>> closing = new ArrayList<>();
         for (Tab tab : new ArrayList<>(tabs.values())) {
             if (tabs.remove(tab.id, tab)) {
-                cancel(tab);
-                closing.add(CompletableFuture.runAsync(() -> release(tab), Async::run));
+                tab.cancelled = true;
+                dropGrids(tab);
+                closing.add(CompletableFuture.runAsync(() -> {
+                    cancel(tab);
+                    release(tab);
+                }, Async::run));
             }
         }
         return closing;

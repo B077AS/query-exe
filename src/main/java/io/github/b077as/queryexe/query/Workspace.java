@@ -165,7 +165,8 @@ public class Workspace {
 
     /**
      * Closes every tab, rolling back what waits in a transaction: the page that owned them is gone, or the application is
-     * ending. The tabs are forgotten at once; the returned future completes when their connections are closed.
+     * ending. The tabs are forgotten at once and nothing here waits for a database (it runs on the UI thread when a page is
+     * replaced); the returned future completes when their statements are cancelled and their connections closed.
      */
     public CompletableFuture<Void> closeAllTabs() {
         List<CompletableFuture<Void>> closing = new ArrayList<>(redis.closeAllTabs());
@@ -173,9 +174,12 @@ public class Workspace {
             if (!tabs.remove(tab.id, tab)) {
                 continue;
             }
-            cancel(tab);
+            tab.cancelled = true;
             dropGrids(tab);
-            closing.add(CompletableFuture.runAsync(tab::close, Async::run));
+            closing.add(CompletableFuture.runAsync(() -> {
+                cancel(tab); // a driver may need a round trip to the server for this
+                tab.close();
+            }, Async::run));
         }
         return CompletableFuture.allOf(closing.toArray(CompletableFuture[]::new));
     }
