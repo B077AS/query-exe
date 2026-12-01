@@ -18,6 +18,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
@@ -26,7 +27,6 @@ import io.github.b077as.queryexe.api.Api;
 import io.github.b077as.queryexe.app.Async;
 import io.github.b077as.queryexe.app.ErrorPage;
 import io.github.b077as.queryexe.app.OnScreen;
-import io.github.b077as.queryexe.app.PageLifecycle;
 import io.github.b077as.queryexe.app.PageRpc;
 import io.github.b077as.queryexe.app.Params;
 import io.github.b077as.jolt.Rpc;
@@ -58,7 +58,7 @@ import lombok.extern.slf4j.Slf4j;
  * Vite dev server instead ({@code npm run dev} in {@code frontend/}) for hot reload. {@code -Dqueryexe.data=<folder>} uses
  * that folder instead of the real profile.
  *
- * <p>The window asks the page before it closes ({@link PageLifecycle}), reloads a page whose process crashed, is made again
+ * <p>The window asks the page before it closes ({@code askPageToClose}), reloads a page whose process crashed, is made again
  * when the whole web view is lost, and closes the databases when the system ends the session.
  */
 @Slf4j
@@ -147,16 +147,22 @@ public class App {
                 .withVisible(false), saved);
         WebWindow window = app.createWindow(options);
         showAnywayLater(app, window);
-        window.addInitScript(bootScript(saved, dev));
+        // true from the moment a page may have been here before the one that loads
+        AtomicBoolean reloaded = new AtomicBoolean(replacement);
+        publishBootScript(window, reloaded);
 
         Rpc rpc = PageRpc.create(window);
-        PageLifecycle page = new PageLifecycle(rpc::emit, replacement);
         Api windowApi = new Api(rpc, fileChooser(window));
+        // A reload or a reloaded crash: what Java held for the earlier page is dropped before the new one can call.
+        rpc.onPageReplaced(shown -> {
+            windowApi.closePageState();
+            shown.setTaskbarProgress(TaskbarProgress.none()); // the earlier page may have left it moving
+        });
         CompletableFuture<Void> ready = new CompletableFuture<>();
-        registerWindowRpc(window, rpc, page, windowApi, ready);
+        registerWindowRpc(window, rpc, reloaded, windowApi, ready);
         windowApi.register();
         api = windowApi;
-        watchWindow(window, page, ready);
+        watchWindow(window, ready);
 
         if (smoke) {
             // collected from the first moment, so the check can report anything the Content-Security-Policy refused
@@ -179,18 +185,18 @@ public class App {
      * must be told to trust it.
      */
     static SecurityPolicy security(boolean dev) {
-        SecurityPolicy policy = SecurityPolicy.standard()
-                .withAppContentSecurityPolicy(SecurityPolicy.DEFAULT_APP_CSP.replace(" ws://127.0.0.1:*", ""));
+        SecurityPolicy policy = SecurityPolicy.standard().withoutCspSource("connect-src", "ws://127.0.0.1:*");
         return dev ? policy.withTrustedOrigins(DEV_SERVER) : policy;
     }
 
     /** What happens when the window is asked to close, or its page is in trouble. */
-    private void watchWindow(WebWindow window, PageLifecycle page, CompletableFuture<Void> ready) {
-        window.onCloseRequest(() -> CloseDecision.when(page.askToClose()));
+    private void watchWindow(WebWindow window, CompletableFuture<Void> ready) {
+        // Only the page knows what would be lost (unsaved queries, unapplied grid edits, open transactions): it decides.
+        window.onCloseRequest(() -> CloseDecision.when(window.askPageToClose()));
         window.setReloadOnCrash(true);
-        window.onCrash(event -> onCrash(window, page, event));
+        window.onCrash(event -> onCrash(window, event));
         window.onLoadFailed(failure -> {
-            onLoadFailed(window, page, failure);
+            onLoadFailed(window, failure);
             ready.completeExceptionally(new IllegalStateException("The page failed to load: " + failure));
         });
         window.onBlocked(event -> {
@@ -199,19 +205,18 @@ public class App {
         });
     }
 
-    private void onCrash(WebWindow window, PageLifecycle page, CrashEvent event) {
+    private void onCrash(WebWindow window, CrashEvent event) {
         if (event.reason() == CrashEvent.Reason.UNRESPONSIVE) {
-            return; // it may recover; a close request still gets through (see PageLifecycle)
+            return; // it may recover; a close request still gets through (a page that does not respond cannot keep it open)
         }
         log.error("The page crashed: {} (reloading: {})", event.reason(), event.reloading());
-        page.gone();
         if (event.reason() == CrashEvent.Reason.WEB_VIEW_LOST) {
             replaceWindow(window);
         } else if (!event.reloading()) {
             api.closePageState();
             showError(window, "The interface keeps crashing", "Close the window and start QueryExe again.", null);
         }
-        // otherwise the page is loading again, and window.attach drops what the old one left behind
+        // otherwise the page is loading again, and Rpc.onPageReplaced drops what the old one left behind
     }
 
     /** The whole web view is gone, so reloading cannot help: a new window takes over, with the connections still open. */
@@ -228,9 +233,8 @@ public class App {
         }
     }
 
-    private void onLoadFailed(WebWindow window, PageLifecycle page, LoadFailure failure) {
+    private void onLoadFailed(WebWindow window, LoadFailure failure) {
         log.error("Could not load the page {}: {} ({})", failure.url(), failure.reason(), failure.detail());
-        page.gone();
         String text = dev
                 ? "Nothing usable answers at " + DEV_SERVER + ". Run \"npm run dev\" in frontend/."
                 : "The page could not be loaded (" + failure.detail() + "). Reinstall QueryExe; the log has the details.";
@@ -319,20 +323,24 @@ public class App {
                 .withBackgroundColor(saved.getBackground());
     }
 
+    /**
+     * Sets what the next document reads before its first paint, from what is saved now: a reloaded page must not start from
+     * what was saved when the window was made. One at a time, so an older snapshot never replaces a newer one.
+     */
+    private synchronized void publishBootScript(WebWindow window, AtomicBoolean reloaded) {
+        window.setInitScript("queryexe", bootScript(appearance(), reloaded.get()));
+    }
+
     /** What the page reads before its first paint ({@code window.__QUERYEXE__}). Every value was validated when it was saved. */
-    private static String bootScript(Appearance saved, boolean dev) {
+    private String bootScript(Appearance saved, boolean reloaded) {
         Map<String, Object> boot = new LinkedHashMap<>();
         boot.put("preference", saved.getPreference());
         boot.put("accent", saved.getAccent());
         boot.put("version", version());
         boot.put("dev", dev);
+        boot.put("reloaded", reloaded);
         boot.put("ui", uiSettings());
         return "window.__QUERYEXE__ = " + GSON.toJson(boot) + ";";
-    }
-
-    /** A reloaded page must start from what is saved now, not from what was saved when the window was made. */
-    private void refreshBootScript(WebWindow window) {
-        window.addInitScript(bootScript(appearance(), dev)); // runs after the earlier ones, so it wins
     }
 
     private static JsonObject uiSettings() {
@@ -361,37 +369,21 @@ public class App {
     // ------------------------------------------------------------------------------------ window rpc
 
     /** What the page can ask of the window itself: show, close, restyle the title bar, remember preferences, open links. */
-    private void registerWindowRpc(WebWindow window, Rpc rpc, PageLifecycle page, Api windowApi, CompletableFuture<Void> ready) {
+    private void registerWindowRpc(WebWindow window, Rpc rpc, AtomicBoolean reloaded, Api windowApi, CompletableFuture<Void> ready) {
         rpc.on("app.info", JsonObject.class, params -> Map.of(
                 "version", version(),
                 "os", System.getProperty("os.name") + " " + System.getProperty("os.version") + " (" + System.getProperty("os.arch") + ")",
                 "java", System.getProperty("java.version") + " (" + System.getProperty("java.vendor") + ")",
                 "jolt", property("app.jolt.version", "unknown")));
-        // The first thing a page does. After a crash or a reload the earlier page's tabs are dropped, and the new one is told
-        // so it can show the connections that are still open.
-        rpc.on("window.attach", JsonObject.class, params -> {
-            boolean reloaded = page.attach();
-            if (reloaded) {
-                windowApi.closePageState();
-                window.setTaskbarProgress(TaskbarProgress.none()); // the earlier page may have left it moving
-            }
-            return Map.of("reloaded", reloaded);
-        });
         // The page has its content on screen: now the window can appear without a blank flash.
         // OnScreen also tells the launcher, which waits for that to close.
         rpc.on("window.ready", JsonObject.class, params -> {
             OnScreen.show(app, window);
-            page.ready();
+            // whatever loads after this one replaces a page that was in use
+            if (reloaded.compareAndSet(false, true)) {
+                publishBootScript(window, reloaded);
+            }
             ready.complete(null);
-            return Map.of("ok", true);
-        });
-        // The replies to window.closeRequested: heard, and then what the user decided.
-        rpc.on("window.closeAsked", JsonObject.class, params -> {
-            page.acknowledge(Params.integer(params, "id"));
-            return Map.of("ok", true);
-        });
-        rpc.on("window.closeAnswer", JsonObject.class, params -> {
-            page.answer(Params.integer(params, "id"), Params.bool(params, "close"));
             return Map.of("ok", true);
         });
         // Files dropped on the window (Jolt 0.4.1): the paths come from the operating system, never from the page. The page
@@ -426,7 +418,7 @@ public class App {
             stored.addProperty("background", theme.getBackground());
             if (!stored.equals(AppSettings.get().getRaw(APPEARANCE))) {
                 AppSettings.get().setRaw(APPEARANCE, stored);
-                refreshBootScript(window);
+                publishBootScript(window, reloaded);
             }
             return Map.of("ok", true);
         });
@@ -446,7 +438,7 @@ public class App {
             JsonObject ui = uiSettings().deepCopy();
             ui.add(key, value);
             AppSettings.get().setRaw(UI, ui);
-            refreshBootScript(window);
+            publishBootScript(window, reloaded);
             return Map.of("ok", true);
         });
         // The Paste item of the page's context menus (the web view lets the page copy but not read the clipboard; Ctrl+V is not affected).
@@ -485,7 +477,7 @@ public class App {
             } catch (InterruptedException e) {
                 return;
             }
-            OnScreen.show(app, window); // harmless if the window is already showing
+            OnScreen.show(app, window); // does nothing to a window that is already showing
         });
     }
 

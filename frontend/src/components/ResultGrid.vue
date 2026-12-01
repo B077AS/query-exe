@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {
-  mdiCheck, mdiCircleOffOutline, mdiContentCopy, mdiContentDuplicate, mdiDeleteOutline, mdiExport, mdiEyeOutline, mdiKeyVariant, mdiPencilOutline, mdiPlus, mdiUndo, mdiScriptTextOutline,
+  mdiCheck, mdiCircleOffOutline, mdiContentCopy, mdiContentDuplicate, mdiDeleteOutline, mdiExport, mdiEyeOutline, mdiKeyVariant, mdiPencilOutline, mdiTimerOutline, mdiDeleteForeverOutline, mdiPlus, mdiUndo, mdiScriptTextOutline,
   mdiChevronRight, mdiLock, mdiSortAscending, mdiSortDescending, mdiArrowCollapseHorizontal, mdiCloseCircleOutline, mdiViewColumnOutline,
   mdiClose, mdiFilter, mdiFilterCheckOutline, mdiFilterMinusOutline, mdiFilterOutline, mdiFilterRemoveOutline, mdiMagnify, mdiSelectMultiple,
 } from '@mdi/js';
@@ -14,7 +14,8 @@ import { api, type GridRow, type GridSnapshot } from '../api';
 import { compareDec, parseDec } from '../grid/decimal';
 import { describe, DISPLAY_LIMIT, distinctValues, filterRows, kindOf, shownValue, textOrder, withValue, type ColumnFilter as Filter } from '../grid/filter';
 import { viewOf } from '../grid/view';
-import { app, applyPatch, dialogs, replaceGrid } from '../store';
+import { app, applyPatch, dialogs, replaceGrid, type Session } from '../store';
+import { deleteKey, expireKey, loadRedis, renameKey, ttlText } from '../redis/keys';
 import { errorText, fail, toast } from '../ui';
 import ColumnFilter from './ColumnFilter.vue';
 import GridStatus from './GridStatus.vue';
@@ -366,7 +367,7 @@ async function startEdit(index: number, col: number): Promise<void> {
   const row = rows.value[index];
   if (!row) return;
   if (!canEdit(col)) {
-    if (!props.grid.editable) toast('info', 'Read-only result', props.grid.table ? 'This table has no primary key to identify rows by.' : 'Only a result from a single table with a primary key can be edited.');
+    if (!props.grid.editable) toast('info', 'Read-only result', props.grid.source === 'redis' ? 'Open the key itself (HGETALL, LRANGE, GET…) to edit it.' : props.grid.table ? 'This table has no primary key to identify rows by.' : 'Only a result from a single table with a primary key can be edited.');
     return;
   }
   const value = row.c[col];
@@ -444,7 +445,7 @@ async function duplicateRow(): Promise<void> {
 }
 
 async function deleteRows(ids: number[]): Promise<void> {
-  if (ids.length === 0 || !props.grid.editable) return;
+  if (ids.length === 0 || !props.grid.editable || props.grid.redisKey?.oneValue) return;
   try {
     applyPatch(props.grid, await api.gridDeleteRows(props.grid.id, ids));
     clearSelection();
@@ -465,15 +466,35 @@ async function revert(): Promise<void> {
 
 async function apply(): Promise<void> {
   busy.value = true;
+  const wasEmpty = props.grid.rows.every((r) => r.added);
   try {
     replaceGrid(props.grid, await api.gridApply(props.grid.id));
     clearSelection();
     toast('ok', 'Changes applied');
+    // a key was created or emptied (which removes it): the tree has to read the keys again
+    const session = ownerSession();
+    if (session?.redis && (wasEmpty || props.grid.rows.length === 0)) void loadRedis(session);
   } catch (e) {
     toast('error', 'Could not apply the changes — nothing was changed', errorText(e));
   } finally {
     busy.value = false;
   }
+}
+
+// ---- the key of a Redis result ------------------------------------------------------------------------------------
+
+/** The connection of the tab showing this result, while it is open. */
+function ownerSession(): Session | undefined {
+  const tab = app.tabs.find((t) => t.items.some((i) => i.kind === 'grid' && i.grid.id === props.grid.id));
+  return tab ? app.sessions[tab.connectionId] : undefined;
+}
+
+type KeyAction = (session: Session, database: number, arg: string, ttl: number) => unknown;
+
+function onKeyOfResult(action: KeyAction): void {
+  const session = ownerSession();
+  const key = props.grid.redisKey;
+  if (session && key) void action(session, key.database, key.arg, key.ttl);
 }
 
 // ---- copy / export ------------------------------------------------------------------------------------------------
@@ -863,11 +884,17 @@ watch(() => view.asText, async (asText) => {
 <template>
   <div class="grid-wrap" @keydown="onWrapKey">
     <div class="gtools">
-      <template v-if="grid.editable && !view.asText">
+      <template v-if="grid.editable && !view.asText && !grid.redisKey?.oneValue">
         <button class="btn sm" @click="addRow"><Icon :path="mdiPlus" /> Add row</button>
         <button class="btn sm" :disabled="selected.size === 0" @click="deleteRows(selectedIds())"><Icon :path="mdiDeleteOutline" /> Delete{{ selected.size > 1 ? ` ${selected.size}` : '' }}</button>
       </template>
-      <span v-else-if="!grid.editable" class="pill" :title="grid.table ? 'This table has no primary key.' : 'Not a single table: results can be read but not edited.'"><Icon :path="mdiLock" :size="12" /> Read-only</span>
+      <span v-else-if="!grid.editable" class="pill" :title="grid.source === 'redis' ? 'Only the reply of a command that reads one key, such as HGETALL or LRANGE, can be edited.' : grid.table ? 'This table has no primary key.' : 'Not a single table: results can be read but not edited.'"><Icon :path="mdiLock" :size="12" /> Read-only</span>
+      <template v-if="grid.redisKey">
+        <i v-if="!grid.redisKey.oneValue && !view.asText" class="vsep" />
+        <button class="btn sm" title="Set when the key expires" @click="onKeyOfResult(expireKey)"><Icon :path="mdiTimerOutline" /> {{ grid.redisKey.ttl < 0 ? 'No expiry' : 'TTL ' + ttlText(grid.redisKey.ttl) }}</button>
+        <button class="ib sm" title="Rename key" aria-label="Rename key" @click="onKeyOfResult(renameKey)"><Icon :path="mdiPencilOutline" /></button>
+        <button class="ib sm" title="Delete key" aria-label="Delete key" @click="onKeyOfResult(deleteKey)"><Icon :path="mdiDeleteForeverOutline" /></button>
+      </template>
       <span class="sp" />
       <label class="search" :class="{ on: searchText }" title="Show only the rows that contain this text (Ctrl+F)">
         <Icon :path="mdiMagnify" :size="14" />
@@ -961,7 +988,7 @@ watch(() => view.asText, async (asText) => {
           <ContextMenuItem v-if="cells" class="menu-item" @select="copyCells"><Icon :path="mdiSelectMultiple" /> Copy selected cells <span class="shortcut">Ctrl C</span></ContextMenuItem>
           <ContextMenuItem class="menu-item" @select="copyCell"><Icon :path="mdiContentCopy" /> Copy value <span v-if="!cells" class="shortcut">Ctrl C</span></ContextMenuItem>
           <ContextMenuItem class="menu-item" @select="copyRows(menuRows)"><Icon :path="mdiContentCopy" /> Copy {{ menuRows.length > 1 ? menuRows.length + ' rows' : 'row' }}</ContextMenuItem>
-          <ContextMenuItem class="menu-item" @select="copyInsert"><Icon :path="mdiScriptTextOutline" /> Copy as INSERT</ContextMenuItem>
+          <ContextMenuItem v-if="grid.source !== 'redis'" class="menu-item" @select="copyInsert"><Icon :path="mdiScriptTextOutline" /> Copy as INSERT</ContextMenuItem>
           <ContextMenuItem class="menu-item" @select="openValue(ctx.row, ctx.col)"><Icon :path="mdiEyeOutline" /> View value</ContextMenuItem>
           <ContextMenuSeparator class="menu-sep" />
           <ContextMenuItem class="menu-item" @select="filterByCell(true)"><Icon :path="mdiFilterCheckOutline" /> Show only <span class="val mono">{{ menuValue }}</span></ContextMenuItem>
@@ -971,9 +998,9 @@ watch(() => view.asText, async (asText) => {
           <template v-if="grid.editable">
             <ContextMenuSeparator class="menu-sep" />
             <ContextMenuItem class="menu-item" :disabled="!canEdit(ctx.col)" @select="startEdit(ctx.row, ctx.col)"><Icon :path="mdiPencilOutline" /> Edit <span class="shortcut">Enter</span></ContextMenuItem>
-            <ContextMenuItem class="menu-item" :disabled="!canEdit(ctx.col)" @select="setNull"><Icon :path="mdiCircleOffOutline" /> Set NULL</ContextMenuItem>
-            <ContextMenuItem class="menu-item" @select="duplicateRow"><Icon :path="mdiContentDuplicate" /> Duplicate row</ContextMenuItem>
-            <ContextMenuItem class="menu-item danger" @select="deleteRows(menuRows)"><Icon :path="mdiDeleteOutline" /> Delete {{ menuRows.length > 1 ? menuRows.length + ' rows' : 'row' }} <span class="shortcut">Del</span></ContextMenuItem>
+            <ContextMenuItem v-if="grid.source !== 'redis'" class="menu-item" :disabled="!canEdit(ctx.col)" @select="setNull"><Icon :path="mdiCircleOffOutline" /> Set NULL</ContextMenuItem>
+            <ContextMenuItem v-if="!grid.redisKey?.oneValue" class="menu-item" @select="duplicateRow"><Icon :path="mdiContentDuplicate" /> Duplicate row</ContextMenuItem>
+            <ContextMenuItem v-if="!grid.redisKey?.oneValue" class="menu-item danger" @select="deleteRows(menuRows)"><Icon :path="mdiDeleteOutline" /> Delete {{ menuRows.length > 1 ? menuRows.length + ' rows' : 'row' }} <span class="shortcut">Del</span></ContextMenuItem>
           </template>
           <ContextMenuSeparator class="menu-sep" />
           <ContextMenuSub>

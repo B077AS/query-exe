@@ -540,6 +540,29 @@ public class MySqlReader extends SchemaReader {
     }
 
     @Override
+    public Map<String, List<String>> getEnumValues(String databaseName, String tableName) throws SQLException {
+        String sql = "SELECT COLUMN_NAME, COLUMN_TYPE FROM information_schema.COLUMNS"
+                + " WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND DATA_TYPE = 'enum'";
+        Map<String, List<String>> out = new LinkedHashMap<>();
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, databaseName);
+            statement.setString(2, tableName);
+            try (ResultSet rs = statement.executeQuery()) {
+                while (rs.next()) {
+                    // enum('a','it''s'): the quoted labels, with doubled quotes standing for one
+                    java.util.regex.Matcher labels = java.util.regex.Pattern.compile("'((?:[^']|'')*)'").matcher(rs.getString(2));
+                    List<String> values = new ArrayList<>();
+                    while (labels.find()) {
+                        values.add(labels.group(1).replace("''", "'"));
+                    }
+                    out.put(rs.getString(1), values);
+                }
+            }
+        }
+        return out;
+    }
+
+    @Override
     public Map<String, List<String>> getSchemaObjects(String databaseName) {
         Map<String, List<String>> objects = new LinkedHashMap<>();
         try {

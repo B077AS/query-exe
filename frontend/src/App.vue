@@ -10,6 +10,7 @@ import ConnectionDialog from './components/ConnectionDialog.vue';
 import DiagramDialog from './components/DiagramDialog.vue';
 import MonitorDialog from './components/MonitorDialog.vue';
 import FolderDialog from './components/FolderDialog.vue';
+import GenerateDialog from './components/GenerateDialog.vue';
 import NewContainerDialog from './components/NewContainerDialog.vue';
 import PasswordDialog from './components/PasswordDialog.vue';
 import PromptDialog from './components/PromptDialog.vue';
@@ -20,16 +21,16 @@ import SettingsDialog from './components/SettingsDialog.vue';
 import TableEditor from './components/TableEditor.vue';
 import TableInfoDialog from './components/TableInfoDialog.vue';
 import Workspace from './components/Workspace.vue';
-import { app, dialogs, initStore, loadConnections, restoreSessions, restoreTabs } from './store';
+import { app, askBeforeClosing, dialogs, initStore, loadConnections, restoreSessions, restoreTabs } from './store';
 
 onMounted(async () => {
   initStore();
-  // before anything else: Java drops what an earlier page (before a crash or a reload) left behind
-  const reloaded = await api.attach().then((r) => r.reloaded).catch(() => false);
   await loadConnections();
   await restoreTabs();
-  if (reloaded) restoreSessions();
+  // an earlier page was here before (a crash, a reload): Java dropped its tabs but kept the connections open
+  if (window.__QUERYEXE__?.reloaded) restoreSessions();
   app.ready = true;
+  askBeforeClosing();
   // The content is rendered: now the window may appear. A short timeout rather than requestAnimationFrame, because the window
   // starts hidden and a hidden web view runs no animation frames (the signal never came, so the window only appeared when
   // Java's 10 second fallback timer fired).
@@ -49,6 +50,7 @@ onMounted(async () => {
   <TableEditor v-if="dialogs.tableEditor" :connection-id="dialogs.tableEditor.connectionId" :container="dialogs.tableEditor.container" :table="dialogs.tableEditor.table" />
   <TableInfoDialog v-if="dialogs.tableInfo" />
   <ColumnInfoDialog v-if="dialogs.columnInfo" />
+  <GenerateDialog v-if="dialogs.generate" />
   <DiagramDialog v-if="dialogs.diagram" />
   <MonitorDialog v-if="dialogs.monitor" :key="dialogs.monitor.connectionId" />
   <ScriptDialog v-if="dialogs.script" />

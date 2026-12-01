@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 
 class AppSecurityTest {
 
-    /** The policy is made by cutting a source out of Jolt's default text: fail if that text ever changes shape. */
+    /** The policy is Jolt's default without the source for binary channels: fail if the default ever lets more through. */
     @Test
     void thePageMayRunOnlyItsOwnScriptsAndReachNothingElse() {
         SecurityPolicy policy = App.security(false);

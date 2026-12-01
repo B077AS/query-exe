@@ -27,10 +27,10 @@ public enum ConnectionTypes {
             DatabaseStructure.SERVER,
             new DriverInfo(
                     "MariaDB",
-                    "3.5.6",
+                    "4.0.0",
                     "org.mariadb.jdbc.Driver",
-                    "https://repo1.maven.org/maven2/org/mariadb/jdbc/mariadb-java-client/3.5.0/mariadb-java-client-3.5.6.jar",
-                    "mariadb-java-client-3.5.6.jar"
+                    "https://repo1.maven.org/maven2/org/mariadb/jdbc/mariadb-java-client/4.0.0/mariadb-java-client-4.0.0.jar",
+                    "mariadb-java-client-4.0.0.jar"
             ),
             "org.mariadb.jdbc",
             "mariadb-java-client",
@@ -43,10 +43,10 @@ public enum ConnectionTypes {
             DatabaseStructure.SERVER,
             new DriverInfo(
                     "MySQL",
-                    "9.4.0",
+                    "26.10.0",
                     "com.mysql.cj.jdbc.Driver",
-                    "https://repo1.maven.org/maven2/com/mysql/mysql-connector-j/9.4.0/mysql-connector-j-9.4.0.jar",
-                    "mysql-connector-j-9.4.0.jar"
+                    "https://repo1.maven.org/maven2/com/mysql/mysql-connector-j/26.10.0/mysql-connector-j-26.10.0.jar",
+                    "mysql-connector-j-26.10.0.jar"
             ),
             "com.mysql",
             "mysql-connector-j",
@@ -59,10 +59,10 @@ public enum ConnectionTypes {
             DatabaseStructure.SERVER,
             new DriverInfo(
                     "PostgreSQL",
-                    "42.7.4",
+                    "42.7.15",
                     "org.postgresql.Driver",
-                    "https://repo1.maven.org/maven2/org/postgresql/postgresql/42.7.4/postgresql-42.7.4.jar",
-                    "postgresql-42.7.4.jar"
+                    "https://repo1.maven.org/maven2/org/postgresql/postgresql/42.7.15/postgresql-42.7.15.jar",
+                    "postgresql-42.7.15.jar"
             ),
             "org.postgresql",
             "postgresql",
@@ -75,10 +75,10 @@ public enum ConnectionTypes {
             DatabaseStructure.SERVER,
             new DriverInfo(
                     "SQLServer",
-                    "12.8.1.jre11",
+                    "13.6.3.jre11",
                     "com.microsoft.sqlserver.jdbc.SQLServerDriver",
-                    "https://repo1.maven.org/maven2/com/microsoft/sqlserver/mssql-jdbc/12.8.1.jre11/mssql-jdbc-12.8.1.jre11.jar",
-                    "mssql-jdbc-12.8.1.jre11.jar"
+                    "https://repo1.maven.org/maven2/com/microsoft/sqlserver/mssql-jdbc/13.6.3.jre11/mssql-jdbc-13.6.3.jre11.jar",
+                    "mssql-jdbc-13.6.3.jre11.jar"
             ),
             "com.microsoft.sqlserver",
             "mssql-jdbc",
@@ -91,10 +91,10 @@ public enum ConnectionTypes {
             DatabaseStructure.FILE,
             new DriverInfo(
                     "H2",
-                    "2.4.240",
+                    "2.5.252",
                     "org.h2.Driver",
-                    "https://repo1.maven.org/maven2/com/h2database/h2/2.4.240/h2-2.4.240.jar",
-                    "h2-2.4.240.jar"
+                    "https://repo1.maven.org/maven2/com/h2database/h2/2.5.252/h2-2.5.252.jar",
+                    "h2-2.5.252.jar"
             ),
             "com.h2database",
             "h2",
@@ -107,14 +107,25 @@ public enum ConnectionTypes {
             DatabaseStructure.FILE,
             new DriverInfo(
                     "SQLite",
-                    "3.50.3.0",
+                    "3.54.1.0",
                     "org.sqlite.JDBC",
-                    "https://repo1.maven.org/maven2/org/xerial/sqlite-jdbc/3.50.3.0/sqlite-jdbc-3.50.3.0.jar",
-                    "sqlite-jdbc-3.50.3.0.jar"
+                    "https://repo1.maven.org/maven2/org/xerial/sqlite-jdbc/3.54.1.0/sqlite-jdbc-3.54.1.0.jar",
+                    "sqlite-jdbc-3.54.1.0.jar"
             ),
             "org.xerial",
             "sqlite-jdbc",
             "jdbc:sqlite:"
+    ),
+    /** Not a SQL database: no dialect, schema reader or JDBC driver. See the {@code redis} package. */
+    Redis(
+            null, null, () -> null,
+            "redis://%s:%s/%s",
+            "6379",
+            DatabaseStructure.KEY_VALUE,
+            null,
+            null,
+            null,
+            "redis://"
     );
 
     private Dialect dialect;
@@ -158,8 +169,14 @@ public enum ConnectionTypes {
         return mode == DatabaseStructure.FILE;
     }
 
+    /** Whether this engine is reached through JDBC and speaks SQL. */
+    public boolean isJdbc() {
+        return mode != DatabaseStructure.KEY_VALUE;
+    }
+
     public enum DatabaseStructure {
         SERVER,
-        FILE
+        FILE,
+        KEY_VALUE
     }
 }

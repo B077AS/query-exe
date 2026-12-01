@@ -25,6 +25,7 @@ import io.github.b077as.queryexe.query.TextTable;
 import io.github.b077as.queryexe.store.RecentFilesManager;
 import io.github.b077as.queryexe.query.Workspace;
 import io.github.b077as.queryexe.query.SqlSplitter;
+import io.github.b077as.queryexe.redis.RedisCommands;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -146,6 +147,14 @@ class QueryApi {
     private static List<Workspace.StatementRange> statements(JsonObject p, ConnectionProfile connection) {
         String text = Params.string(p, "text");
         String mode = Params.optionalString(p, "mode");
+        if (!connection.type().isJdbc()) {
+            List<Workspace.StatementRange> commands = RedisCommands.statements(text, mode,
+                    mode.equals("statement") ? Params.integer(p, "caret") : 0, mode.equals("selection") ? Params.integer(p, "offset") : 0);
+            if (commands.isEmpty()) {
+                throw new IllegalArgumentException("There is nothing to run.");
+            }
+            return commands;
+        }
         List<Workspace.StatementRange> statements = new ArrayList<>();
         if (mode.equals("statement")) {
             int caret = Params.integer(p, "caret");
@@ -169,6 +178,9 @@ class QueryApi {
         ConnectionProfile connection = DatabaseConnection.getInstance().getProfile(connectionId);
         if (connection == null) {
             throw new IllegalStateException("This connection is not open. Connect first.");
+        }
+        if (!connection.type().isJdbc()) {
+            throw new IllegalArgumentException("Redis has no execution plans.");
         }
         String sql = statements(p, connection).get(0).getText();
         return workspace.explain(Params.string(p, "tabId"), connectionId, sql, p.has("analyze") && p.get("analyze").getAsBoolean());

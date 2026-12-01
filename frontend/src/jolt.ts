@@ -13,6 +13,12 @@ export interface CallOptions {
   onProgress?: (data: unknown) => void;
 }
 
+/** A question whether the window may close. */
+export interface CloseRequest {
+  /** Shows the window and puts it in front: it may be minimized or behind others when the user is about to be asked. */
+  bringToFront(): void;
+}
+
 declare global {
   interface Window {
     jolt?: {
@@ -22,6 +28,8 @@ declare global {
       call(method: string, params?: unknown, options?: CallOptions): Promise<unknown>;
       /** Returns a function that removes the listener. */
       onEvent(name: string, callback: (data: unknown) => void): () => void;
+      /** Answers Java's `askPageToClose`. One handler per page; returns a function that removes it. */
+      onCloseRequest(handler: (request: CloseRequest) => boolean | Promise<boolean>): () => void;
       /** Asks Java for another window showing an address of this app; false when it refused (see App.java). */
       openWindow?(path: string, options?: { key?: string; title?: string; width?: number; height?: number }): Promise<boolean>;
     };
@@ -41,6 +49,14 @@ export function call<T>(method: string, params: Record<string, unknown> = {}, op
 export function onEvent<T>(name: string, callback: (data: T) => void): () => void {
   if (!window.jolt) return () => {};
   return window.jolt.onEvent(name, callback as (data: unknown) => void);
+}
+
+/**
+ * Decides whether the window may close (the close button, Alt+F4, the taskbar). Only `true` closes it; a handler that
+ * throws keeps it open. Without a handler, or while the page does not respond, the window closes.
+ */
+export function onCloseRequest(handler: (request: CloseRequest) => Promise<boolean>): () => void {
+  return window.jolt?.onCloseRequest(handler) ?? (() => {});
 }
 
 /** Opens another window on an address of this app. Java decides whether to; resolves false if it refused or cannot. */

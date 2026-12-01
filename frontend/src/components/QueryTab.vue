@@ -22,6 +22,7 @@ const root = ref<HTMLDivElement>();
 const maxHeight = ref(800);
 
 const info = computed(() => infoOf(props.tab.connectionId));
+const redis = computed(() => info.value?.type === 'Redis');
 const session = computed(() => app.sessions[props.tab.connectionId]);
 /** The results area only exists once there is something to show in it. */
 const hasResults = computed(() => props.tab.items.length > 0);
@@ -47,6 +48,12 @@ const catalog = computed<CatalogTable[]>(() => {
       ...views.map((name) => ({ ...at, name, columns: [], view: true })),
     ];
   });
+});
+
+const keys = computed<string[]>(() => {
+  const loaded = session.value?.redis?.loaded;
+  const database = Number(session.value?.current?.slice(2) ?? 0);
+  return loaded?.[database]?.keys.map((k) => k.arg) ?? [];
 });
 
 function inspect(table: CatalogTable): void {
@@ -77,7 +84,7 @@ function runStatement(): void {
 
 /** The execution plan of the selection, or else of the statement at the caret. */
 function explain(): void {
-  if (!editor.value) return;
+  if (!editor.value || redis.value) return;
   let request = editor.value.request('auto');
   if (request.mode === 'all') request = editor.value.request('statement');
   dialogs.explain = { tabId: props.tab.id, connectionId: props.tab.connectionId, title: props.tab.title, request };
@@ -107,7 +114,7 @@ async function openFile(): Promise<void> {
 }
 
 async function format(): Promise<void> {
-  if (!editor.value) return;
+  if (!editor.value || redis.value) return;
   const { text, from, to } = editor.value.selectedOrAll();
   if (text.trim() === '') return;
   try {
@@ -170,7 +177,7 @@ defineExpose({ save, openFile, format, runAll, runStatement, explain });
     <ContextMenuRoot @update:open="(open: boolean) => open && (hasSelection = editor?.hasSelection() ?? false)">
       <ContextMenuTrigger as-child>
         <div class="editor">
-          <SqlEditor ref="editor" v-model="tab.text" :engine="info?.type ?? ''" :catalog="catalog" :font-size="prefs.editorFontSize" :word-wrap="prefs.wordWrap"
+          <SqlEditor ref="editor" v-model="tab.text" :engine="info?.type ?? ''" :catalog="catalog" :keys="keys" :font-size="prefs.editorFontSize" :word-wrap="prefs.wordWrap"
             :error-range="tab.errorRange" @run="run" @save="save()" @format="format" @find="openFind" @inspect="inspect" />
           <FindBar v-if="findOpen" ref="findBar" :editor="editor" :text="tab.text" @close="closeFind" />
         </div>
@@ -179,14 +186,14 @@ defineExpose({ save, openFile, format, runAll, runStatement, explain });
         <ContextMenuContent class="menu" @close-auto-focus.prevent="editor?.focus()">
           <ContextMenuItem class="menu-item" :disabled="tab.running" @select="runAll"><Icon :path="mdiPlay" /> {{ hasSelection ? 'Run selection' : 'Run' }} <span class="shortcut">Ctrl Enter</span></ContextMenuItem>
           <ContextMenuItem class="menu-item" :disabled="tab.running" @select="runStatement"><Icon :path="mdiPlayOutline" /> Run statement <span class="shortcut">Ctrl Shift Enter</span></ContextMenuItem>
-          <ContextMenuItem class="menu-item" :disabled="tab.running" @select="explain"><Icon :path="mdiFileTreeOutline" /> Explain plan</ContextMenuItem>
+          <ContextMenuItem v-if="!redis" class="menu-item" :disabled="tab.running" @select="explain"><Icon :path="mdiFileTreeOutline" /> Explain plan</ContextMenuItem>
           <ContextMenuSeparator class="menu-sep" />
           <ContextMenuItem class="menu-item" :disabled="!hasSelection" @select="copySelection(true)"><Icon :path="mdiContentCut" /> Cut <span class="shortcut">Ctrl X</span></ContextMenuItem>
           <ContextMenuItem class="menu-item" :disabled="!hasSelection" @select="copySelection()"><Icon :path="mdiContentCopy" /> Copy <span class="shortcut">Ctrl C</span></ContextMenuItem>
           <ContextMenuItem class="menu-item" @select="paste"><Icon :path="mdiContentPaste" /> Paste <span class="shortcut">Ctrl V</span></ContextMenuItem>
           <ContextMenuItem class="menu-item" @select="editor?.selectEverything()"><Icon :path="mdiSelectAll" /> Select all <span class="shortcut">Ctrl A</span></ContextMenuItem>
           <ContextMenuSeparator class="menu-sep" />
-          <ContextMenuItem class="menu-item" @select="format"><Icon :path="mdiFormatAlignLeft" /> Format SQL <span class="shortcut">Ctrl Shift F</span></ContextMenuItem>
+          <ContextMenuItem v-if="!redis" class="menu-item" @select="format"><Icon :path="mdiFormatAlignLeft" /> Format SQL <span class="shortcut">Ctrl Shift F</span></ContextMenuItem>
           <ContextMenuItem class="menu-item" @select="editor?.comment()"><Icon :path="mdiCommentOutline" /> Comment / uncomment <span class="shortcut">Ctrl /</span></ContextMenuItem>
           <ContextMenuItem class="menu-item" @select="openFind"><Icon :path="mdiMagnify" /> Find <span class="shortcut">Ctrl F</span></ContextMenuItem>
         </ContextMenuContent>

@@ -14,6 +14,8 @@ import {
   type SchemaTree,
   type TreeContainer,
 } from './api';
+import { onCloseRequest, type CloseRequest } from './jolt';
+import { loadRedis, type RedisTree } from './redis/keys';
 import { flushDrafts, startAutosave } from './drafts';
 import { answerConfirm, answerTransaction, askTransaction, confirm, confirmState, fail, prefs, toast, txAsk } from './ui';
 
@@ -23,6 +25,7 @@ import { answerConfirm, answerTransaction, askTransaction, confirm, confirmState
 export type ResultItem =
   | { key: number; kind: 'grid'; sql: string; grid: GridSnapshot }
   | { key: number; kind: 'count'; sql: string; count: number; millis: number }
+  | { key: number; kind: 'text'; sql: string; text: string; millis: number }
   | { key: number; kind: 'error'; sql: string; message: string; from: number; to: number };
 
 export interface QueryTab {
@@ -51,6 +54,8 @@ export interface Session {
   tree: SchemaTree | null;
   loadingTree: boolean;
   current: string | null;
+  /** Set for a Redis connection, which has databases of keys instead of a tree of tables. */
+  redis?: RedisTree;
 }
 
 export const app = reactive({
@@ -84,6 +89,8 @@ export const dialogs = reactive({
   tableEditor: null as null | { connectionId: string; container: string; table?: string },
   tableInfo: null as null | { connectionId: string; container: string; table: string },
   columnInfo: null as null | { connectionId: string; container: string; table: string; column: string },
+  /** Filling a table with generated rows; `running` while they are being written. */
+  generate: null as null | { connectionId: string; container: string; table: string; running?: boolean },
   script: null as null | { title: string; sql: string },
   /** A grid cell opened in the value viewer, with its full text (null = SQL NULL). */
   value: null as null | { grid: GridSnapshot; rowId: number; column: number; title: string; typeName: string; text: string | null; editable: boolean; binary?: BinaryValue },
@@ -106,6 +113,8 @@ const queryCounters: Record<string, number> = {};
 let autoTab: string | null = null;
 
 export const infoOf = (connectionId: string): ConnectionInfo | undefined => app.connections.find((c) => c.id === connectionId);
+
+export const isRedis = (connectionId: string | undefined): boolean => !!connectionId && infoOf(connectionId)?.type === 'Redis';
 
 export function activeTab(): QueryTab | null {
   return app.tabs.find((t) => t.id === app.activeTab) ?? null;
@@ -204,6 +213,7 @@ function showTabFor(connectionId: string): void {
 const loadSeq: Record<string, number> = {};
 
 export async function loadTree(session: Session): Promise<void> {
+  if (session.info.type === 'Redis') return loadRedis(session);
   const seq = (loadSeq[session.connectionId] = (loadSeq[session.connectionId] ?? 0) + 1);
   session.loadingTree = true;
   try {
@@ -377,6 +387,8 @@ function onResult(event: QueryResultEvent): void {
     tab.items.push({ key: resultKey++, kind: 'grid', sql: event.sql, grid: event.grid });
   } else if (event.kind === 'count') {
     tab.items.push({ key: resultKey++, kind: 'count', sql: event.sql, count: event.count, millis: event.millis });
+  } else if (event.kind === 'text') {
+    tab.items.push({ key: resultKey++, kind: 'text', sql: event.sql, text: event.text, millis: event.millis });
   } else {
     tab.items.push({ key: resultKey++, kind: 'error', sql: event.sql, message: event.message, from: event.from, to: event.to });
     tab.errorRange = { from: event.from, to: event.to };
@@ -399,6 +411,10 @@ function onFinished(event: QueryFinishedEvent): void {
   if (event.lostTransaction) toast('error', 'Connection was lost', 'The open transaction was rolled back by the database. Run the statements again.');
   if (!session) return;
   if (event.schema) session.current = event.schema;
+  if (session.redis) {
+    if (event.structureChanged) void loadRedis(session);
+    return;
+  }
   if (event.databasesChanged) {
     void loadTree(session);
   } else if (event.structureChanged) {
@@ -506,7 +522,7 @@ const unapplied = (tab: QueryTab): number =>
   tab.items.reduce((n, i) => (i.kind === 'grid' ? n + i.grid.pending.updates + i.grid.pending.inserts + i.grid.pending.deletes : n), 0);
 
 /** Asks about everything closing the window would lose; false = the user backed out. */
-async function mayQuit(): Promise<boolean> {
+async function mayQuit(request: CloseRequest): Promise<boolean> {
   // a question that was already open gives way to this one
   if (confirmState.open) answerConfirm(false);
   if (txAsk.open) answerTransaction(null);
@@ -520,21 +536,18 @@ async function mayQuit(): Promise<boolean> {
     if (tab.running) reasons.push('still running, will be stopped');
     if (reasons.length > 0) lines.push(`  ${tab.title}: ${reasons.join(', ')}`);
   }
+  if (dialogs.generate?.running) lines.push(`  Adding rows to ${dialogs.generate.table}: still running, will be stopped`);
   const shown = 8;
   if (lines.length > shown) lines.splice(shown, lines.length - shown, `  and ${lines.length - shown} more`);
+  // closing a minimized window from the taskbar must not leave the question where nobody sees it
+  if (lines.length > 0 || app.tabs.some((t) => t.tx.manual && t.tx.pending > 0)) request.bringToFront();
   if (lines.length > 0 && !(await confirm('Quit QueryExe?', `Quitting loses this work:\n${lines.join('\n')}`, 'Quit', true))) return false;
   return settleTransactions(app.tabs, 'Quit QueryExe?', 'quit');
 }
 
-/** Java holds the window open until it hears the answer, and must hear at once that the question arrived. */
-async function onCloseRequested({ id }: { id: number }): Promise<void> {
-  let close = false;
-  try {
-    await api.closeAsked(id);
-    close = await mayQuit();
-  } finally {
-    await api.closeAnswer(id, close).catch((e) => fail('Could not close the window', e));
-  }
+/** From here on Java asks the page before the window closes. Called once the tabs are on screen: before that nothing can be lost. */
+export function askBeforeClosing(): void {
+  onCloseRequest(mayQuit);
 }
 
 // ---- grids --------------------------------------------------------------------------------------------------------
@@ -556,6 +569,7 @@ export function replaceGrid(grid: GridSnapshot, fresh: GridSnapshot): void {
   grid.rows = fresh.rows;
   grid.pending = fresh.pending;
   grid.truncated = fresh.truncated;
+  grid.redisKey = fresh.redisKey;
 }
 
 // ---- opening things -----------------------------------------------------------------------------------------------
@@ -639,9 +653,8 @@ export function initStore(): void {
   events.onFinished(onFinished);
   events.onTransaction((state) => applyTx(state.tabId, state));
   events.onFilesDropped(onFilesDropped);
-  events.onCloseRequested((e) => void onCloseRequested(e));
   // a moving bar on the taskbar icon while any query runs
-  watch(() => app.tabs.some((t) => t.running), (busy) => void api.setBusy(busy).catch(() => {}));
+  watch(() => app.tabs.some((t) => t.running) || !!dialogs.generate?.running,(busy) => void api.setBusy(busy).catch(() => {}));
 }
 
 /** Files dropped on the window: each .sql file opens as a tab on the current connection. */

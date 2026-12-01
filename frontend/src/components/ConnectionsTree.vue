@@ -3,14 +3,15 @@ import {
   mdiChevronDown, mdiChevronRight, mdiScriptTextOutline, mdiCollapseAllOutline, mdiContentCopy, mdiDatabase, mdiDatabaseOutline, mdiDatabasePlusOutline,
   mdiDeleteOutline, mdiFlashOutline, mdiFolderOutline, mdiFolderPlusOutline, mdiFormatListNumbered, mdiInformationOutline, mdiKeyVariant, mdiLanConnect,
   mdiLanDisconnect, mdiLinkVariant, mdiMagnify, mdiPencilOutline, mdiPin, mdiPinOutline, mdiPlay, mdiPlus, mdiRefresh, mdiSortAscending, mdiTable, mdiTableSearch, mdiFilePlusOutline,
-  mdiTableColumn, mdiSortAlphabeticalAscending, mdiViewAgendaOutline, mdiPaletteOutline, mdiTableMultiple, mdiTablePlus, mdiEyeOutline, mdiClose, mdiArrowLeft, mdiServerNetwork, mdiFolderOpenOutline, mdiGraphOutline, mdiChartLine,
+  mdiTableColumn, mdiSortAlphabeticalAscending, mdiPound, mdiFormatText, mdiCircleMultipleOutline, mdiSortNumericDescending, mdiTimelineClockOutline, mdiCodeBraces, mdiTimerOutline, mdiViewAgendaOutline, mdiPaletteOutline, mdiTableMultiple, mdiTablePlus, mdiEyeOutline, mdiClose, mdiArrowLeft, mdiServerNetwork, mdiFolderOpenOutline, mdiGraphOutline, mdiChartLine, mdiDiceMultipleOutline,
 } from '@mdi/js';
 import {
   ContextMenuContent, ContextMenuItem, ContextMenuPortal, ContextMenuRoot, ContextMenuSeparator, ContextMenuSub, ContextMenuSubContent, ContextMenuSubTrigger,
   ContextMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuSeparator, DropdownMenuTrigger,
 } from 'reka-ui';
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch, watchEffect } from 'vue';
-import { api, type ConnectionInfo } from '../api';
+import { api, type ConnectionInfo, type RedisKey } from '../api';
+import { dbName, deleteKey, expireKey, keyFilter, loadKeys, openKey, renameKey, searchKeys, ttlText } from '../redis/keys';
 import {
   compareConnections, dropConnection, dropFolder, duplicateConnection, folderNames, hasCustomOrder, moveConnection, moveToNewFolder, newFolder, removeConnection,
   removeFolder, renameFolder, resetOrder, setFolderColor, toggleFolder, togglePin, type DropPos,
@@ -23,7 +24,7 @@ import {
 import { confirm, engineBadge, fail, prefs, toast } from '../ui';
 import Icon from './Icon.vue';
 
-type Kind = 'folder' | 'connection' | 'database' | 'container' | 'tables' | 'table' | 'view' | 'column' | 'group' | 'object' | 'partition';
+type Kind = 'rdb' | 'rfolder' | 'rkey' | 'rmore' | 'rnote' | 'folder' | 'connection' | 'database' | 'container' | 'tables' | 'table' | 'view' | 'column' | 'group' | 'object' | 'partition';
 interface Node {
   id: string;
   kind: Kind;
@@ -41,6 +42,9 @@ interface Node {
   dim?: boolean;
   open?: boolean;
   color?: string;
+  /** Redis rows: the database they belong to, and the key itself. */
+  database?: number;
+  key?: RedisKey;
 }
 
 /** The colour a folder was given, in the shade that suits the current theme (undefined = the default grey). */
@@ -100,6 +104,109 @@ watchEffect(() => {
   for (const id of [...seeded]) if (!app.sessions[id]) seeded.delete(id);
 });
 
+// a Redis connection opens on its current database, and an open database whose keys were never read reads them
+const seededRedis = new Set<string>();
+watchEffect(() => {
+  for (const session of Object.values(app.sessions)) {
+    if (!session.redis) continue;
+    const id = session.connectionId;
+    if (!seededRedis.has(id)) {
+      seededRedis.add(id);
+      expanded.add('cn:' + id);
+      if (session.current) expanded.add(`r:${id}:${session.current.slice(2)}`);
+    }
+    for (const db of session.redis.databases) {
+      if (expanded.has(`r:${id}:${db.index}`) && !session.redis.loaded[db.index]) void loadKeys(session, db.index);
+    }
+  }
+  for (const id of [...seededRedis]) if (!app.sessions[id]) seededRedis.delete(id);
+});
+
+const redisIcon: Record<string, string> = {
+  string: mdiFormatText, hash: mdiPound, list: mdiFormatListNumbered, set: mdiCircleMultipleOutline, zset: mdiSortNumericDescending, stream: mdiTimelineClockOutline, 'ReJSON-RL': mdiCodeBraces,
+};
+/** Databases without keys are left out of the tree until asked for. */
+const showEmpty = reactive(new Set<string>());
+
+/** Keys grouped by the parts of their names: "cart:1042" is the key 1042 in the folder cart. */
+interface Branch {
+  folders: Map<string, Branch>;
+  keys: { label: string; key: RedisKey }[];
+  count: number;
+}
+function branches(keys: RedisKey[]): Branch {
+  const make = (): Branch => ({ folders: new Map(), keys: [], count: 0 });
+  const root = make();
+  for (const key of keys) {
+    const parts = key.name.split(':');
+    let at = root;
+    for (const part of parts.slice(0, -1)) {
+      let next = at.folders.get(part);
+      if (!next) at.folders.set(part, (next = make()));
+      next.count++;
+      at = next;
+    }
+    at.keys.push({ label: parts[parts.length - 1], key });
+  }
+  return root;
+}
+
+const byText = new Intl.Collator(undefined, { numeric: true }).compare;
+
+function redisNodes(session: Session, depth: number, q: string, out: Node[]): void {
+  const tree = session.redis;
+  if (!tree) return;
+  const cid = session.connectionId;
+  const matches = keyFilter(q);
+  for (const db of tree.databases) {
+    const id = `r:${cid}:${db.index}`;
+    const current = session.current === dbName(db.index);
+    const state = tree.loaded[db.index];
+    if (db.keys === 0 && !current && !showEmpty.has(cid)) continue;
+    const found = q === '' ? state?.keys ?? [] : (state?.keys ?? []).filter((k) => matches(k.name));
+    if (q !== '' && found.length === 0) continue;
+    out.push({ id, kind: 'rdb', label: dbName(db.index), depth, connectionId: cid, container: dbName(db.index), database: db.index, icon: mdiDatabaseOutline,
+      hasChildren: db.keys > 0, bold: current, meta: db.keys.toLocaleString() });
+    if (q === '' && !expanded.has(id)) continue;
+    const more = !!state && state.cursor !== '0';
+    const add = (branch: Branch, path: string, d: number): void => {
+      for (const [name, child] of [...branch.folders].sort((a, b) => byText(a[0], b[0]))) {
+        const folder = `${id}:${path}${name}:`;
+        // a count is only exact once the whole database has been read
+        out.push({ id: folder, kind: 'rfolder', label: name, depth: d, connectionId: cid, database: db.index, icon: mdiFolderOutline, hasChildren: true,
+          meta: child.count.toLocaleString() + (more ? '+' : '') });
+        if (q !== '' || expanded.has(folder)) add(child, `${path}${name}:`, d + 1);
+      }
+      for (const { label, key } of branch.keys.sort((a, b) => byText(a.label, b.label))) {
+        out.push({ id: `${id}=${key.arg}`, kind: 'rkey', label, depth: d, connectionId: cid, database: db.index, key,
+          icon: redisIcon[key.type] ?? mdiKeyVariant, hasChildren: false, meta: ttlText(key.ttl) || undefined });
+      }
+    };
+    add(branches(found), '', depth + 1);
+    const note = (kind: 'rmore' | 'rnote', label: string): void => {
+      out.push({ id: `${id}:#${kind}`, kind, label, depth: depth + 1, connectionId: cid, database: db.index, icon: kind === 'rmore' ? mdiPlus : mdiMagnify, hasChildren: false, dim: true });
+    };
+    if (state?.loading) note('rnote', 'Reading keys…');
+    else if (q === '' && more) note('rmore', `Load more (${state.keys.length.toLocaleString()} of ${state.total.toLocaleString()})`);
+    else if (q !== '' && state?.partialSearch) note('rnote', 'More matches exist: narrow the search');
+  }
+  const empty = tree.databases.filter((d) => d.keys === 0 && session.current !== dbName(d.index)).length;
+  if (q === '' && empty > 0 && !showEmpty.has(cid)) {
+    out.push({ id: `r:${cid}:#empty`, kind: 'rnote', label: `${empty} empty database${empty === 1 ? '' : 's'}`, depth, connectionId: cid, icon: mdiDatabaseOutline, hasChildren: false, dim: true });
+  }
+}
+
+/** Enter in the filter box also asks the servers, in the Redis databases that are open in the tree. */
+function searchServers(): void {
+  const q = filter.value.trim();
+  applied.value = filter.value;
+  for (const session of Object.values(app.sessions)) {
+    for (const db of session.redis?.databases ?? []) {
+      if (expanded.has(`r:${session.connectionId}:${db.index}`)) void searchKeys(session, db.index, q);
+    }
+  }
+}
+
 const groupIcon: Record<string, string> = { Views: mdiEyeOutline, 'Materialized views': mdiEyeOutline, Sequences: mdiFormatListNumbered, Synonyms: mdiLinkVariant, Triggers: mdiFlashOutline, Indexes: mdiSortAscending };
 /** The object groups whose items can be queried like a table. */
 const VIEW_GROUPS = new Set(['Views', 'Materialized views']);
@@ -108,6 +215,7 @@ const label = (type: string): string => (type === 'SQLServer' ? 'SQL Server' : t
 function sessionNodes(session: Session, depth: number, q: string, out: Node[]): void {
   const tree = session.tree;
   const cid = session.connectionId;
+  if (session.redis) return redisNodes(session, depth, q, out);
   if (!tree) return;
   const open = (id: string): boolean => q !== '' || expanded.has(id);
   const parents = [...new Set(tree.containers.map((c) => c.parent).filter((p): p is string => !!p))];
@@ -205,6 +313,9 @@ const nodes = computed<Node[]>(() => {
   const matches = (c: ConnectionInfo): boolean => {
     if (q === '') return true;
     if ([c.name, c.type, c.target].some((v) => (v ?? '').toLowerCase().includes(q))) return true;
+    const loaded = app.sessions[c.id]?.redis?.loaded;
+    const keyMatches = keyFilter(q);
+    if (loaded && Object.values(loaded).some((s) => s.keys.some((k) => keyMatches(k.name)))) return true;
     const tree = app.sessions[c.id]?.tree;
     return !!tree?.containers.some((k) => k.name.toLowerCase().includes(q) || k.tables.some((t) => nameOf(t).includes(q) || columnsOf(t).includes(q)));
   };
@@ -281,6 +392,9 @@ function click(n: Node, toggle = false): void {
   }
   selected.value = n.id;
   if (n.connectionId) app.selected = n.connectionId;
+  // these two rows are buttons: one click is enough
+  if (n.kind === 'rmore') void loadKeys(sessionOf(n)!, n.database!);
+  else if (n.id.endsWith(':#empty')) showEmpty.add(n.connectionId!);
 }
 
 async function openConnection(c: ConnectionInfo): Promise<void> {
@@ -294,6 +408,10 @@ async function openConnection(c: ConnectionInfo): Promise<void> {
 /** Double click expands or collapses; on a connection that is not open yet it connects first. */
 async function dbl(n: Node): Promise<void> {
   click(n); // the two clicks of a double click may have toggled the selection off
+  if (n.kind === 'rkey') {
+    await openKey(sessionOf(n)!, n.database!, n.key!);
+    return;
+  }
   if (n.kind === 'view') {
     await openTable(sessionOf(n)!, n.container!, n.table!);
     return;
@@ -450,7 +568,7 @@ function dragEnd(): void {
             <DropdownMenuItem class="menu-item" @select="dialogs.connection = {}"><Icon :path="mdiLanConnect" /> New connection</DropdownMenuItem>
             <DropdownMenuItem class="menu-item" @select="newFolder()"><Icon :path="mdiFolderPlusOutline" /> New folder</DropdownMenuItem>
             <DropdownMenuItem v-if="hasCustomOrder()" class="menu-item" @select="resetOrder()"><Icon :path="mdiSortAlphabeticalAscending" /> Sort A–Z again</DropdownMenuItem>
-            <template v-if="working">
+            <template v-if="working && !working.redis">
               <DropdownMenuSeparator class="menu-sep" />
               <div class="menu-label">{{ working.info.name }}</div>
               <DropdownMenuItem class="menu-item" :disabled="!working.current" @select="working.current && (dialogs.tableEditor = { connectionId: working.connectionId, container: working.current })"><Icon :path="mdiTablePlus" /> New table</DropdownMenuItem>
@@ -463,7 +581,7 @@ function dragEnd(): void {
       <button class="ib" title="Collapse all" @click="collapseAll"><Icon :path="mdiCollapseAllOutline" /></button>
       <button class="ib" :title="'Active connections (' + Object.keys(app.sessions).length + ')'" @click="dialogs.activeConnections = true"><Icon :path="mdiServerNetwork" /></button>
     </div>
-    <label class="search"><Icon :path="mdiMagnify" /><input v-model="filter" placeholder="Filter connections and objects" /><button v-if="filter" class="ib sm" @click="filter = ''"><Icon :path="mdiClose" /></button></label>
+    <label class="search"><Icon :path="mdiMagnify" /><input v-model="filter" placeholder="Filter connections and objects" :title="Object.values(app.sessions).some((s) => s.redis) ? 'Press Enter to search Redis keys on the server too' : undefined" @keydown.enter="searchServers" /><button v-if="filter" class="ib sm" @click="filter = ''"><Icon :path="mdiClose" /></button></label>
 
     <ContextMenuRoot>
       <ContextMenuTrigger as-child>
@@ -471,8 +589,8 @@ function dragEnd(): void {
       <div v-if="focusSession && focusSession.loadingTree && !focusSession.tree" class="empty">Reading structure…</div>
       <div v-if="app.ready && app.connections.length === 0" class="empty">No connections yet.</div>
       <div :style="{ paddingTop: padTop + 'px', paddingBottom: padBottom + 'px' }">
-          <div v-for="n in shown" :key="n.id" class="node" :draggable="canDrag(n)" :class="[hint?.id === n.id ? 'drop-' + hint.pos : '', { dragging: !!drag && (n.kind === 'connection' || n.kind === 'folder') && n.kind === drag.kind && dragKey(n) === drag.key, sel: selected === n.id, dim: n.dim, bold: n.bold, live: n.kind === 'connection' && !n.dim, current: n.kind === 'container' && n.bold }]" :style="{ paddingLeft: n.depth * 14 + 6 + 'px' }" role="treeitem"
-            :data-connection="n.kind === 'connection' ? n.connectionId : undefined" @click="click(n, true)" @dblclick="dbl(n)" @contextmenu="click(n); ctx = n"
+          <div v-for="n in shown" :key="n.id" class="node" :draggable="canDrag(n)" :class="[hint?.id === n.id ? 'drop-' + hint.pos : '', { dragging: !!drag && (n.kind === 'connection' || n.kind === 'folder') && n.kind === drag.kind && dragKey(n) === drag.key, sel: selected === n.id, dim: n.dim, bold: n.bold, live: n.kind === 'connection' && !n.dim, current: (n.kind === 'container' || n.kind === 'rdb') && n.bold }]" :style="{ paddingLeft: n.depth * 14 + 6 + 'px' }" role="treeitem"
+            :data-connection="n.kind === 'connection' ? n.connectionId : undefined" :title="n.kind === 'rkey' ? `${n.key!.name} (${n.key!.type})` : undefined" @click="click(n, true)" @dblclick="dbl(n)" @contextmenu="click(n); ctx = n"
             @dragstart="dragStart(n, $event)" @dragover="dragOver(n, $event)" @drop="drop(n, $event)" @dragend="dragEnd">
             <button class="chev" tabindex="-1" @click.stop="toggle(n)">
               <Icon v-if="n.hasChildren" :path="isOpen(n) ? mdiChevronDown : mdiChevronRight" :size="16" />
@@ -492,11 +610,11 @@ function dragEnd(): void {
             <ContextMenuItem v-if="!sessionOf(ctx)" class="menu-item" @select="openConnection(infoOf(ctx)!)"><Icon :path="mdiLanConnect" /> Connect</ContextMenuItem>
             <template v-else>
               <ContextMenuItem class="menu-item" @select="newTab(ctx.connectionId!)"><Icon :path="mdiPlay" /> New query</ContextMenuItem>
-              <ContextMenuItem v-if="infoOf(ctx)?.type !== 'SQLite'" class="menu-item" @select="dialogs.monitor = { connectionId: ctx.connectionId! }"><Icon :path="mdiChartLine" /> Server monitor</ContextMenuItem>
+              <ContextMenuItem v-if="infoOf(ctx)?.type !== 'SQLite' && infoOf(ctx)?.type !== 'Redis'" class="menu-item" @select="dialogs.monitor = { connectionId: ctx.connectionId! }"><Icon :path="mdiChartLine" /> Server monitor</ContextMenuItem>
               <ContextMenuItem class="menu-item" @select="loadTree(sessionOf(ctx)!)"><Icon :path="mdiRefresh" /> Refresh</ContextMenuItem>
               <ContextMenuItem class="menu-item" @select="disconnectNode(ctx)"><Icon :path="mdiLanDisconnect" /> Disconnect</ContextMenuItem>
             </template>
-            <ContextMenuItem class="menu-item" @select="openFileOnConnection(ctx.connectionId!)"><Icon :path="mdiFolderOpenOutline" /> Open SQL file…</ContextMenuItem>
+            <ContextMenuItem class="menu-item" @select="openFileOnConnection(ctx.connectionId!)"><Icon :path="mdiFolderOpenOutline" /> {{ infoOf(ctx)?.type === 'Redis' ? 'Open command file…' : 'Open SQL file…' }}</ContextMenuItem>
             <ContextMenuSeparator class="menu-sep" />
             <ContextMenuItem class="menu-item" @select="dialogs.connection = { id: ctx.connectionId }"><Icon :path="mdiPencilOutline" /> Edit connection</ContextMenuItem>
             <ContextMenuItem class="menu-item" @select="duplicateConnection(infoOf(ctx)!)"><Icon :path="mdiContentCopy" /> Duplicate</ContextMenuItem>
@@ -530,6 +648,20 @@ function dragEnd(): void {
             <ContextMenuSeparator class="menu-sep" />
             <ContextMenuItem class="menu-item danger" @select="removeFolder(ctx.label)"><Icon :path="mdiDeleteOutline" /> Delete folder</ContextMenuItem>
           </ContextMenuContent>
+          <ContextMenuContent v-else-if="ctx.kind === 'rkey'" class="menu">
+            <ContextMenuItem class="menu-item" @select="openKey(sessionOf(ctx)!, ctx.database!, ctx.key!)"><Icon :path="mdiTableSearch" /> Open</ContextMenuItem>
+            <ContextMenuItem class="menu-item" @select="copyText(ctx.key!.name)"><Icon :path="mdiContentCopy" /> Copy name</ContextMenuItem>
+            <ContextMenuSeparator class="menu-sep" />
+            <ContextMenuItem class="menu-item" @select="expireKey(sessionOf(ctx)!, ctx.database!, ctx.key!.arg, ctx.key!.ttl)"><Icon :path="mdiTimerOutline" /> Set expiry…</ContextMenuItem>
+            <ContextMenuItem class="menu-item" @select="renameKey(sessionOf(ctx)!, ctx.database!, ctx.key!.arg)"><Icon :path="mdiPencilOutline" /> Rename…</ContextMenuItem>
+            <ContextMenuSeparator class="menu-sep" />
+            <ContextMenuItem class="menu-item danger" @select="deleteKey(sessionOf(ctx)!, ctx.database!, ctx.key!.arg)"><Icon :path="mdiDeleteOutline" /> Delete key</ContextMenuItem>
+          </ContextMenuContent>
+          <ContextMenuContent v-else-if="ctx.kind === 'rdb'" class="menu">
+            <ContextMenuItem class="menu-item" @select="openQuery(sessionOf(ctx)!, ctx.container!)"><Icon :path="mdiFilePlusOutline" /> New query</ContextMenuItem>
+            <ContextMenuItem class="menu-item" @select="selectContainer(sessionOf(ctx)!, ctx.container!)"><Icon :path="mdiPlay" /> Use</ContextMenuItem>
+            <ContextMenuItem class="menu-item" @select="loadKeys(sessionOf(ctx)!, ctx.database!, true)"><Icon :path="mdiRefresh" /> Refresh</ContextMenuItem>
+          </ContextMenuContent>
           <ContextMenuContent v-else-if="ctx.kind === 'table'" class="menu">
             <ContextMenuItem class="menu-item" @select="openTable(sessionOf(ctx)!, ctx.container!, ctx.table!)"><Icon :path="mdiTableSearch" /> Quick Select (100 rows)</ContextMenuItem>
             <ContextMenuItem class="menu-item" @select="openScript(sessionOf(ctx)!, ctx.container!, ctx.table!, 'select')"><Icon :path="mdiScriptTextOutline" /> Script: SELECT</ContextMenuItem>
@@ -538,6 +670,7 @@ function dragEnd(): void {
             <ContextMenuSeparator class="menu-sep" />
             <ContextMenuItem class="menu-item" @select="dialogs.tableInfo = { connectionId: ctx.connectionId!, container: ctx.container!, table: ctx.table! }"><Icon :path="mdiInformationOutline" /> Properties</ContextMenuItem>
             <ContextMenuItem class="menu-item" @select="dialogs.tableEditor = { connectionId: ctx.connectionId!, container: ctx.container!, table: ctx.table }"><Icon :path="mdiPencilOutline" /> Edit table</ContextMenuItem>
+            <ContextMenuItem class="menu-item" @select="dialogs.generate = { connectionId: ctx.connectionId!, container: ctx.container!, table: ctx.table! }"><Icon :path="mdiDiceMultipleOutline" /> Generate data…</ContextMenuItem>
             <ContextMenuItem class="menu-item" @select="copyText(ctx.table!)"><Icon :path="mdiContentCopy" /> Copy name</ContextMenuItem>
             <ContextMenuSeparator class="menu-sep" />
             <ContextMenuItem class="menu-item danger" @select="dropTable(ctx)"><Icon :path="mdiDeleteOutline" /> Drop table</ContextMenuItem>

@@ -33,6 +33,11 @@ public class H2Dialect extends Dialect {
     }
 
 
+    @Override
+    public String analyzeStatement(String qualifiedTable) {
+        return "ANALYZE TABLE " + qualifiedTable;
+    }
+
     private String[] dataTypes = new String[]{
             // Numeric Types
             "INT", "INTEGER", "TINYINT", "SMALLINT", "BIGINT", "DECIMAL", "NUMERIC",

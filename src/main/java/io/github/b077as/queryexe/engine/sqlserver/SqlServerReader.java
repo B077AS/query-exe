@@ -88,6 +88,13 @@ public class SqlServerReader extends SchemaReader {
         return tableNames;
     }
 
+    /** Tables are listed as {@code schema.name} inside a database. */
+    @Override
+    public String[] tableScope(String container, String table) {
+        String[] parts = SqlServerDialect.parseSchemaAndTable(table);
+        return new String[] { container, parts[0], parts[1] };
+    }
+
     @Override
     public ArrayList<ColumnData> getColumnsForTable(String schemaName, String tableName) throws SQLException {
         ArrayList<ColumnData> columns = new ArrayList<>();

@@ -16,11 +16,13 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiConsumer;
 
 import io.github.b077as.queryexe.query.grid.GridModel;
+import io.github.b077as.queryexe.query.grid.RedisGridModel;
 import io.github.b077as.queryexe.connection.ConnectionProfile;
 import io.github.b077as.queryexe.query.SqlInspector;
 import io.github.b077as.queryexe.query.SqlSplitter;
 import io.github.b077as.queryexe.query.explain.Explainer;
 import io.github.b077as.queryexe.query.explain.Plan;
+import io.github.b077as.queryexe.redis.RedisWorkspace;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -40,8 +42,27 @@ public class Workspace {
     private AtomicLong gridCounter = new AtomicLong();
     private BiConsumer<String, Object> events;
 
+    /** The tabs of Redis connections; their result grids are kept here with the others. */
+    private final RedisWorkspace redis;
+
     public Workspace(BiConsumer<String, Object> events) {
         this.events = events;
+        this.redis = new RedisWorkspace(events, new RedisWorkspace.Grids() {
+            @Override
+            public String nextId() {
+                return "g" + gridCounter.incrementAndGet();
+            }
+
+            @Override
+            public void add(GridModel grid) {
+                grids.put(grid.getId(), grid);
+            }
+
+            @Override
+            public void remove(String gridId) {
+                grids.remove(gridId);
+            }
+        });
     }
 
     @lombok.Data
@@ -132,6 +153,7 @@ public class Workspace {
     }
 
     public void closeTab(String tabId) {
+        redis.closeTab(tabId);
         Tab tab = tabs.remove(tabId);
         if (tab == null) {
             return;
@@ -143,23 +165,28 @@ public class Workspace {
 
     /**
      * Closes every tab, rolling back what waits in a transaction: the page that owned them is gone, or the application is
-     * ending. The tabs are forgotten at once; the returned future completes when their connections are closed.
+     * ending. The tabs are forgotten at once and nothing here waits for a database (it runs on the UI thread when a page is
+     * replaced); the returned future completes when their statements are cancelled and their connections closed.
      */
     public CompletableFuture<Void> closeAllTabs() {
-        List<CompletableFuture<Void>> closing = new ArrayList<>();
+        List<CompletableFuture<Void>> closing = new ArrayList<>(redis.closeAllTabs());
         for (Tab tab : new ArrayList<>(tabs.values())) {
             if (!tabs.remove(tab.id, tab)) {
                 continue;
             }
-            cancel(tab);
+            tab.cancelled = true;
             dropGrids(tab);
-            closing.add(CompletableFuture.runAsync(tab::close, Async::run));
+            closing.add(CompletableFuture.runAsync(() -> {
+                cancel(tab); // a driver may need a round trip to the server for this
+                tab.close();
+            }, Async::run));
         }
         return CompletableFuture.allOf(closing.toArray(CompletableFuture[]::new));
     }
 
     /** Called when a connection goes away: its sessions are already closed by DatabaseConnection. */
     public void closeConnection(String connectionId) {
+        redis.closeConnection(connectionId);
         for (Tab tab : new ArrayList<>(tabs.values())) {
             if (tab.connectionObject.getId().equals(connectionId)) {
                 tabs.remove(tab.id);
@@ -177,6 +204,7 @@ public class Workspace {
     }
 
     public void cancel(String tabId) {
+        redis.cancel(tabId);
         Tab tab = tabs.get(tabId);
         if (tab != null) {
             cancel(tab);
@@ -236,6 +264,11 @@ public class Workspace {
      * {@code query.started}, one {@code query.result} per result or error, {@code query.finished}.
      */
     public void run(String tabId, String connectionId, String runId, List<StatementRange> statements) {
+        ConnectionProfile profile = DatabaseConnection.getInstance().getProfile(connectionId);
+        if (profile != null && !profile.type().isJdbc()) {
+            redis.run(tabId, profile, runId, statements, MAX_ROWS);
+            return;
+        }
         Tab tab = tab(tabId, connectionId);
         if (tab.busy) {
             throw new IllegalStateException("This tab is already running a script.");
@@ -406,6 +439,9 @@ public class Workspace {
      */
     public GridModel.Snapshot applyGrid(String gridId) throws SQLException {
         GridModel grid = grid(gridId);
+        if (grid instanceof RedisGridModel values) {
+            return redis.apply(values, MAX_ROWS);
+        }
         Tab tab = tabForGrid(gridId);
         GridModel.Pending before = grid.pending();
         GridModel.Snapshot snapshot = grid.apply(tab.connection());
