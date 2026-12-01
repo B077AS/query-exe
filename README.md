@@ -21,53 +21,41 @@
 
 ---
 
-## What is QueryExe?
+<p align="center">
+  <a href="https://github.com/B077AS/query-exe/releases/latest"><b>Download for Windows or Linux</b></a>
+</p>
 
-QueryExe is a desktop database client in the spirit of DBeaver and HeidiSQL, built to stay light and quick to start. Connect to several databases at once, browse their schemas, write SQL with highlighting and schema-aware autocomplete, edit result sets right in the grid, and export what you find.
+**Your databases, one window, no fuss.** Connect, explore, query, edit and export in an app that stays light and starts quickly. QueryExe is a desktop app: no account, no subscription, no telemetry.
 
-It is a local tool: no server, no account, no telemetry. It only talks to the databases you point it at.
+## What you can do
 
-It runs as a single process. Java owns the connections, SQL execution and storage, and the interface is a [Vue 3](https://vuejs.org/) page shown in a native window by [Jolt](https://github.com/B077AS/jolt) (WebView2 on Windows, WebKitGTK on Linux). No Electron, no bundled browser, no local HTTP server.
+### Write SQL comfortably
 
-## Features
+- Autocomplete that knows your tables and columns, and suggests what fits where you are in the statement
+- Run a whole script, a selection or just the statement under the cursor, with a tab for each result
+- Format SQL, find and replace, open `.sql` files or drop them onto the window
+- Pick up where you left off: tabs and unsaved SQL come back at the next start
+- Each tab has its own database session, with auto-commit or manual commit and rollback
+- Open the **execution plan** to see why a query is slow (with measured timings on PostgreSQL, MySQL and MariaDB)
 
-**Connections**
-- MySQL, MariaDB, PostgreSQL, SQL Server, H2 (file, in-memory or server) and SQLite
-- Saved connections grouped in colour-coded folders, with pinning and duplicating
-- Passwords live in the operating system's credential store, never in the connection file
-- Bundled JDBC drivers, or bring your own driver JAR per connection
-- An overview of all open connections with a health check, refresh, reconnect and disconnect
+### Edit data right in the grid
 
-**SQL editor**
-- Syntax highlighting, and autocomplete that suggests tables or columns according to where you are in the statement, per dialect
-- Ctrl+click a table name or alias to open its properties
-- Run everything, the selection, or just the statement under the cursor
-- Scripts that return several results show one result tab each; long result sets are capped at 10,000 rows
-- Find and replace, comment toggling, SQL formatting
-- Open and save `.sql` files, with recent files remembered
-- Tabs and unsaved SQL are autosaved and come back at the next start; each tab shows its connection, in its folder's colour
-- Each query tab has its own database session, so `USE`, `SET` and transactions stay per tab
-
-**Result grid**
-- Edit cells, add rows and delete rows directly in the grid, then review and apply everything in one transaction (or revert)
-- Edits are written to the right table and key, with quoted and schema-qualified, parameterised statements
-- Search all rows, or filter by column: pick values from a list, or set a condition (text, regex, number and date comparisons)
-- Select cells, rows or whole columns to see sum, average, min, max and distinct counts, and get a per-column summary of the result
-- Export all, filtered or selected rows as CSV, JSON or XML
-- Fast, virtualised grid with resizable columns, block selection and copy
-- A text view that prints a result like a command line client (MySQL, psql or box drawing), with binary values in hex, ready to copy
+- Change cells, add and delete rows, then apply everything in one transaction, or revert
+- Search, filter by column, and select cells to get sums, averages and counts
+- Open long text, JSON, XML and binary values in a dedicated viewer
+- Export to CSV, JSON or XML, or copy a result as a command-line style text table
 
 <p align="center">
   <img src=".github/assets/grid-editing.png" alt="Editing cells in the result grid with the pending changes bar" width="900">
 </p>
 
-**Schema tools**
-- Browse databases, schemas, tables and columns
-- Generate `SELECT`, `INSERT` and `CREATE` scripts for any table
-- Create, alter and drop tables in a visual table editor, with the generated SQL shown before it runs
-- Create and drop databases and schemas
-- Table and column properties: keys, indexes and foreign keys
-- **ER diagram** of a schema, with the relations between its tables
+### Understand and shape your schema
+
+- Browse databases, schemas, tables, views and columns, with keys and indexes
+- Draw an **ER diagram** and save it as PNG or SVG
+- Create and change tables in a visual editor that shows the SQL before it runs
+- Generate `SELECT`, `INSERT` and `CREATE` scripts
+- **Fill a table with test data**: realistic values, links to existing rows, repeatable with a seed
 
 <p align="center">
   <img src=".github/assets/er-diagram.png" alt="ER diagram of the demo shop schema" width="900">
@@ -77,13 +65,17 @@ It runs as a single process. Java owns the connections, SQL execution and storag
   <img src=".github/assets/table-editor.png" alt="Visual table editor" width="900">
 </p>
 
-**Server monitor**
-- Live charts of sessions and server activity, plus lists of running and blocked sessions, for the server engines
+### Stay connected and in control
 
-**Look and feel**
-- Light, dark or follow-the-system theme
-- Nine accent colours, including a rose that matches the app icon
-- Keyboard-first: every common action has a shortcut (see Settings, Shortcuts)
+- Organise connections in colour-coded folders, pin your favourites, drag them into order
+- Reach private servers through an **SSH tunnel**
+- Passwords are kept in your system's credential store
+- Move to another computer with connection export and import (encrypted when passwords are included)
+- Watch a server live: activity charts, running sessions and blocking locks
+
+### Make it yours
+
+Light, dark or system theme, nine accent colours, and keyboard shortcuts for the common actions.
 
 <table>
   <tr>
@@ -94,129 +86,104 @@ It runs as a single process. Java owns the connections, SQL execution and storag
 
 ## Supported databases
 
-| Database | Bundled driver |
+Drivers are included, so you can connect right away.
+
+| Database | Included JDBC driver |
 |---|---|
-| MySQL | Connector/J 9.5.0 |
-| MariaDB | 3.5.6 |
-| PostgreSQL | 42.7.8 |
-| SQL Server | 13.2.1.jre11 |
-| H2 | 2.4.240 |
-| SQLite | 3.51.1.0 |
+| MySQL | Connector/J 26.10.0 |
+| MariaDB | 4.0.0 |
+| PostgreSQL | 42.7.15 |
+| SQL Server | 13.6.3.jre11 |
+| H2 | 2.5.252 |
+| SQLite | 3.54.1.0 |
 
-Any of them can be swapped for another version or a custom build from the connection dialog.
+- **Need a different driver?** Pick another version, or your own JAR, in the connection dialog. The included MySQL driver officially supports MySQL 8.4 and later.
+- **MariaDB over TLS:** it is off unless you ask for it. Use a custom connection URL with `?sslMode=verify-full`.
+- **H2 files:** back up important databases before opening them with a newer H2 version.
 
-> H2 and SQLite are the engines exercised most by the automated tests. The server engines are supported through the same code paths, but have seen less real-world use, so expect rough edges and please report them.
+> H2 and SQLite get the most automated testing. The server databases have seen less real-world use, so please report any rough edges.
 
-## Download
+## Get started
 
-Get the latest build from the [Releases page](https://github.com/B077AS/query-exe/releases/latest):
+Grab the latest build from the [Releases page](https://github.com/B077AS/query-exe/releases/latest):
 
-| File | For |
+| Download | How to run it |
 |---|---|
-| `QueryExe-Setup.exe` | Windows installer (per user, no admin rights) |
-| `QueryExe.AppImage` | Linux, as a single file: `chmod +x QueryExe.AppImage`, then run it |
+| **Windows:** `QueryExe-Setup.exe` | Run the installer (per user, no admin rights needed) |
+| **Linux:** `QueryExe.AppImage` | `chmod +x QueryExe.AppImage`, then run it |
 
-Both carry their own Java runtime and **update themselves**: QueryExe opens a small window first, checks GitHub, downloads only what changed and then starts. On Linux the web view (WebKitGTK) and the keyring (libsecret) come from the system. The Windows installer is not code-signed, so SmartScreen may warn on first run. The other files on a release (`jpack-*.json`, `runtime-*.zip`, `stub-*.zip`, the jars) are what the installed copies update from; you do not need them.
+Java is included and the app **updates itself**. You can ignore the other files on the release page.
 
-## Building from source
+- The Windows installer is not code-signed, so SmartScreen may warn you on first run.
+- Linux needs WebKitGTK and libsecret from your system, and has had less testing than Windows.
 
-Requirements: **JDK 25** (Jolt uses the Foreign Function & Memory API), Maven and Node.js.
+## Where your data lives
+
+On your computer, in `%APPDATA%\QueryExe` (Windows) or `~/.config/QueryExe` (Linux): connections, settings, custom drivers, logs and your open tabs, whose SQL is saved as plain text.
+
+## FAQ
+
+**Is it really free?** Yes. MIT-licensed, with no ads and no paid tiers.
+
+**Why not Electron?** QueryExe uses the system's own web view, so there is no bundled browser: a smaller download and less memory.
+
+## For developers
+
+Java 25 handles connections, SQL and storage. The interface is Vue 3 and TypeScript (CodeMirror 6, Reka UI), shown in a native window by [Jolt](https://github.com/B077AS/jolt), all in a single process with no local HTTP server.
+
+<details>
+<summary><b>Build, run and test</b></summary>
+
+<br>
+
+You need **JDK 25** (with `JAVA_HOME` pointing to it), Maven and Node.js.
 
 ```bash
 git clone https://github.com/B077AS/query-exe
 cd query-exe
 
-# 1. build the page (type-checks, then writes it to src/main/resources/ui)
+# build the interface (type-checks, then writes it to src/main/resources/ui)
 cd frontend
 npm install
 npm run build
 cd ..
 
-# 2. run the app
-mvn compile exec:exec
+mvn compile exec:exec   # run the app
+mvn test                # run the tests
+mvn clean package       # build target/query-exe-<version>.jar
 ```
 
-The exec plugin launches `${java.home}/bin/java`, so make sure `JAVA_HOME` points at JDK 25 before running Maven.
+- **UI hot reload:** run `npm run dev` in `frontend/`, then `mvn compile exec:exec -Dqueryexe.dev=true` in another terminal.
+- **Keep your real connections safe:** add `-Dqueryexe.data=<folder>` to use a separate data folder.
 
-**Hot reload while working on the UI:** run `npm run dev` in `frontend/` in one terminal, then `mvn compile exec:exec -Dqueryexe.dev=true` in another.
+</details>
 
-**Try it without touching your real connections:** `mvn compile exec:exec -Dqueryexe.data=<folder>` keeps connections, settings and web-view data in that folder instead.
+<details>
+<summary><b>Project layout</b></summary>
 
-**Build a runnable JAR** (build the page first, as above):
-
-```bash
-mvn clean package
-java -jar target/query-exe-<version>.jar
-```
-
-### Where your data lives
-
-| OS | Folder |
-|---|---|
-| Windows | `%APPDATA%\QueryExe` |
-| Linux | `~/.config/QueryExe` |
-
-It holds your saved connections (`data/connections.json`), open query tabs with their SQL in plain text (`data/tabs.json`), settings (`config/settings.json`), custom JDBC drivers (`jdbc-drivers/`) and logs (`logs/`).
-
-## Tests
-
-```bash
-mvn test
-```
-
-The tests are plain JUnit 5 and need no window: they pin the SQL each dialect generates, exercise grid edits and the script runner against real H2 and SQLite databases, and cover the SQL splitter and the schema readers.
-
-## Under the hood
+<br>
 
 | Part | Responsibility |
 |---|---|
-| `frontend/` | The Vue 3 + TypeScript page: CodeMirror 6 editor, hand-written virtual grid, Reka UI dialogs and menus, plain CSS with design tokens |
-| `app/`, `api/` | The bridge between the page and Java: typed request/response calls plus pushed events, one handler class per area |
-| `engine/` | Everything one database engine needs: its SQL dialect and its schema reader, one package per engine |
-| `connection/` | Saved connections, the credential vault, open connections and custom driver loading |
-| `schema/` | Reads a connection's structure into the tree the page shows |
-| `query/` | Query tabs, script execution, the editable result grid, export |
+| `frontend/` | The page: editor, result grid, dialogs |
+| `app/`, `api/` | The bridge between the page and Java |
+| `engine/` | The SQL dialect and schema reader of each database |
+| `connection/` | Saved and open connections, credentials, SSH, drivers |
+| `schema/` | The structure shown in the connection tree |
+| `query/` | Script execution, editable results, plans, export |
+| `generate/` | Test data generation |
 | `monitor/` | The server monitor |
-| `store/` | Settings and recent files |
+| `store/` | Settings, tabs and recent files |
 
-## Tech stack
-
-| Layer | Technology |
-|---|---|
-| Language / runtime | Java 25 |
-| Window and bridge | [Jolt](https://github.com/B077AS/jolt): a native window hosting a web page, no HTTP server |
-| UI | Vue 3, TypeScript, Vite, CodeMirror 6, Reka UI, Material Design Icons |
-| Database connectivity | JDBC drivers for MySQL, MariaDB, PostgreSQL, SQL Server, H2, SQLite |
-| Credentials | OS keystore via Jolt's `jolt-credentials` (Credential Manager / Secret Service) |
-| Serialization | Gson |
-| Build | Maven (shade plugin for the fat JAR), Vite for the page |
-| Misc | Logback, Lombok, sql-formatter |
+</details>
 
 ## Contributing
 
-Contributions are welcome! Please feel free to submit a Pull Request.
-
-1. Fork the repository
-2. Create your feature branch (`git checkout -b feature/AmazingFeature`)
-3. Commit your changes (`git commit -m 'Add some AmazingFeature'`)
-4. Push to the branch (`git push origin feature/AmazingFeature`)
-5. Open a Pull Request
-
-## FAQ
-
-**Is QueryExe free?** Yes. It is MIT-licensed, with no ads, no tracking and no paid tiers.
-
-**Do I need a server or an account?** No. QueryExe is a local desktop tool and only connects to the databases you configure.
-
-**Why not Electron?** Jolt shows the page in the system's own web view, so there is no bundled browser: a smaller download and less memory.
-
-**Does it work on Linux?** It is built for it (WebKitGTK), but so far it has mostly been run and tested on Windows.
+Bug reports and pull requests are welcome. Fork the repository, create a branch and open a pull request.
 
 ## Acknowledgments
 
-- [Jolt](https://github.com/B077AS/jolt) for the native window and bridge
-- [Vue](https://vuejs.org/), [CodeMirror](https://codemirror.net/) and [Reka UI](https://reka-ui.com/)
-- [Material Design Icons](https://pictogrammers.com/library/mdi/)
+[Jolt](https://github.com/B077AS/jolt) · [Vue](https://vuejs.org/) · [CodeMirror](https://codemirror.net/) · [Reka UI](https://reka-ui.com/) · [Material Design Icons](https://pictogrammers.com/library/mdi/)
 
 ## License
 
@@ -226,5 +193,5 @@ This project is licensed under the [MIT License](LICENSE).
 
 <p align="center">
 <b>Made with Java</b><br>
-If you find QueryExe useful, consider giving it a ⭐!
+If you find QueryExe useful, consider giving it a star!
 </p>

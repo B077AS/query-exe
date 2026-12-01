@@ -6,7 +6,9 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Properties;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import io.github.b077as.queryexe.connection.ConnectionProfile;
@@ -89,11 +91,29 @@ public class DatabaseConnection {
             }
         }
 
-        return DriverManager.getConnection(
-                urlFor(connectionObject),
-                connectionObject.getUsername(),
-                connectionObject.getPassword()
-        );
+        String url = urlFor(connectionObject);
+        return DriverManager.getConnection(url,
+                properties(url, connectionObject.getUsername(), connectionObject.getPassword()));
+    }
+
+    /**
+     * The credentials, plus our own defaults for whatever the URL leaves open. MariaDB Connector/J 4 requires verified
+     * TLS unless told otherwise, which most local and internal servers cannot offer, so TLS stays opt-in:
+     * add {@code ?sslMode=verify-full} (or another mode) to the connection URL.
+     */
+    static Properties properties(String url, String username, String password) {
+        Properties properties = new Properties();
+        if (username != null) {
+            properties.setProperty("user", username);
+        }
+        if (password != null) {
+            properties.setProperty("password", password);
+        }
+        String lower = url.toLowerCase(Locale.ROOT);
+        if (lower.startsWith("jdbc:mariadb:") && !lower.contains("sslmode=") && !lower.contains("usessl=")) {
+            properties.setProperty("sslMode", "disable");
+        }
+        return properties;
     }
 
     /** The JDBC URL to connect to: the saved one, or the local end of the SSH tunnel when the connection uses one. */
