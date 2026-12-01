@@ -14,6 +14,7 @@ import {
   type SchemaTree,
   type TreeContainer,
 } from './api';
+import { onCloseRequest, type CloseRequest } from './jolt';
 import { loadRedis, type RedisTree } from './redis/keys';
 import { flushDrafts, startAutosave } from './drafts';
 import { answerConfirm, answerTransaction, askTransaction, confirm, confirmState, fail, prefs, toast, txAsk } from './ui';
@@ -521,7 +522,7 @@ const unapplied = (tab: QueryTab): number =>
   tab.items.reduce((n, i) => (i.kind === 'grid' ? n + i.grid.pending.updates + i.grid.pending.inserts + i.grid.pending.deletes : n), 0);
 
 /** Asks about everything closing the window would lose; false = the user backed out. */
-async function mayQuit(): Promise<boolean> {
+async function mayQuit(request: CloseRequest): Promise<boolean> {
   // a question that was already open gives way to this one
   if (confirmState.open) answerConfirm(false);
   if (txAsk.open) answerTransaction(null);
@@ -538,19 +539,15 @@ async function mayQuit(): Promise<boolean> {
   if (dialogs.generate?.running) lines.push(`  Adding rows to ${dialogs.generate.table}: still running, will be stopped`);
   const shown = 8;
   if (lines.length > shown) lines.splice(shown, lines.length - shown, `  and ${lines.length - shown} more`);
+  // closing a minimized window from the taskbar must not leave the question where nobody sees it
+  if (lines.length > 0 || app.tabs.some((t) => t.tx.manual && t.tx.pending > 0)) request.bringToFront();
   if (lines.length > 0 && !(await confirm('Quit QueryExe?', `Quitting loses this work:\n${lines.join('\n')}`, 'Quit', true))) return false;
   return settleTransactions(app.tabs, 'Quit QueryExe?', 'quit');
 }
 
-/** Java holds the window open until it hears the answer, and must hear at once that the question arrived. */
-async function onCloseRequested({ id }: { id: number }): Promise<void> {
-  let close = false;
-  try {
-    await api.closeAsked(id);
-    close = await mayQuit();
-  } finally {
-    await api.closeAnswer(id, close).catch((e) => fail('Could not close the window', e));
-  }
+/** From here on Java asks the page before the window closes. Called once the tabs are on screen: before that nothing can be lost. */
+export function askBeforeClosing(): void {
+  onCloseRequest(mayQuit);
 }
 
 // ---- grids --------------------------------------------------------------------------------------------------------
@@ -656,7 +653,6 @@ export function initStore(): void {
   events.onFinished(onFinished);
   events.onTransaction((state) => applyTx(state.tabId, state));
   events.onFilesDropped(onFilesDropped);
-  events.onCloseRequested((e) => void onCloseRequested(e));
   // a moving bar on the taskbar icon while any query runs
   watch(() => app.tabs.some((t) => t.running) || !!dialogs.generate?.running,(busy) => void api.setBusy(busy).catch(() => {}));
 }

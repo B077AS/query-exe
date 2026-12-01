@@ -25,11 +25,11 @@ public class Api {
 
     /**
      * Drops what was held for the page's query tabs and server monitor: their connections are closed and open transactions
-     * rolled back, and row generation stops. The database connections stay open. The future completes when everything is closed.
+     * rolled back, and row generation stops. The database connections stay open. Returns at once (safe on the UI thread); the
+     * future completes when everything is closed.
      */
     public CompletableFuture<Void> closePageState() {
-        generator.cancelAll();
-        return CompletableFuture.allOf(workspace.closeAllTabs(),
+        return CompletableFuture.allOf(generator.cancelAll(), workspace.closeAllTabs(),
                 CompletableFuture.runAsync(() -> MonitorService.get().closeAll(), Async::run));
     }
 
