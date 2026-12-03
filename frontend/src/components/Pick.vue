@@ -19,7 +19,7 @@ const emit = defineEmits<{
       <Icon :path="mdiChevronDown" />
     </DropdownMenuTrigger>
     <DropdownMenuPortal>
-      <DropdownMenuContent class="menu" :side-offset="4" align="start" style="min-width: var(--reka-dropdown-menu-trigger-width); max-height: 280px" @close-auto-focus="emit('closed', $event)">
+      <DropdownMenuContent class="menu flat" :side-offset="4" align="start" style="min-width: var(--reka-dropdown-menu-trigger-width); max-height: 280px" @close-auto-focus="emit('closed', $event)">
         <DropdownMenuItem v-for="o in options" :key="o" class="menu-item" :class="{ on: o === modelValue }" @select="emit('update:modelValue', o)">{{ o }}</DropdownMenuItem>
         <div v-if="options.length === 0" class="menu-label">No options</div>
       </DropdownMenuContent>
