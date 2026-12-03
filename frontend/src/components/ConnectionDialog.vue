@@ -228,7 +228,7 @@ async function chooseDriver(d: DriverInfo): Promise<void> {
               {{ form.type === 'SQLServer' ? 'SQL Server' : form.type }}<Icon :path="mdiChevronDown" />
             </DropdownMenuTrigger>
             <DropdownMenuPortal>
-              <DropdownMenuContent class="menu" :side-offset="4" align="start">
+              <DropdownMenuContent class="menu flat" :side-offset="4" align="start">
                 <DropdownMenuItem v-for="t in app.types" :key="t.key" class="menu-item" :class="{ on: t.key === form.type }" @select="applyType(t.key)">{{ t.key === 'SQLServer' ? 'SQL Server' : t.key }}</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenuPortal>

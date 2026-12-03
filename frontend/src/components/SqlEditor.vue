@@ -85,7 +85,7 @@ const theme = EditorView.theme({
   '.cm-matchingBracket': { backgroundColor: 'var(--accent-tint-strong)', outline: '1px solid var(--accent)' },
   '.cm-placeholder': { color: 'var(--text-3)' },
   '.cm-error-range': { textDecoration: 'underline wavy var(--danger)', textUnderlineOffset: '3px' },
-  '.cm-tooltip': { backgroundColor: 'var(--bg-raised)', border: '1px solid var(--border-strong)', borderRadius: 'var(--radius-lg)', boxShadow: 'var(--shadow)', color: 'var(--text)' },
+  '.cm-tooltip': { backgroundColor: 'var(--bg-raised)', border: '1px solid var(--border-strong)', borderRadius: 'var(--radius-lg)', boxShadow: 'var(--shadow-menu)', color: 'var(--text)' },
   '.cm-tooltip.cm-tooltip-autocomplete > ul': { fontFamily: 'var(--mono)', fontSize: '12px' },
   '.cm-tooltip-autocomplete ul li[aria-selected]': { backgroundColor: 'var(--accent-tint-strong)', color: 'var(--text)' },
   '.cm-completionDetail': { color: 'var(--text-3)' },

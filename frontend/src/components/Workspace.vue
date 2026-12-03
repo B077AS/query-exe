@@ -135,7 +135,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
         <DropdownMenuRoot v-if="openSessions.length > 1">
           <DropdownMenuTrigger class="ib add" title="New query (Ctrl+T)"><Icon :path="mdiPlus" /></DropdownMenuTrigger>
           <DropdownMenuPortal>
-            <DropdownMenuContent class="menu" align="start" :side-offset="4">
+            <DropdownMenuContent class="menu flat" align="start" :side-offset="4">
               <div class="menu-label">New query on</div>
               <DropdownMenuItem v-for="s in openSessions" :key="s.connectionId" class="menu-item" :class="{ on: current?.connectionId === s.connectionId }" @select="newTab(s.connectionId)">
                 <span class="badge">{{ engineBadge(s.info.type) }}</span>{{ s.info.name }}

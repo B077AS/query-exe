@@ -37,6 +37,10 @@
   --syn-type: #0b7a8a;
 
   --shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+  /* things that float above the app (dialogs, menus, popovers) need depth, not just a hairline: the scrim dims what is behind a dialog */
+  --shadow-dialog: 0 18px 48px rgba(0, 0, 0, 0.22), 0 2px 6px rgba(0, 0, 0, 0.1);
+  --shadow-menu: 0 8px 24px rgba(0, 0, 0, 0.18), 0 1px 3px rgba(0, 0, 0, 0.1);
+  --scrim: rgba(20, 20, 18, 0.32);
 }
 
 :root[data-theme='dark'] {
@@ -63,8 +67,34 @@
   --syn-function: #56a8f5;
   --syn-type: #c77dbb;
   --shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  --shadow-dialog: 0 18px 48px rgba(0, 0, 0, 0.6), 0 2px 6px rgba(0, 0, 0, 0.4);
+  --shadow-menu: 0 8px 24px rgba(0, 0, 0, 0.55), 0 1px 3px rgba(0, 0, 0, 0.4);
+  --scrim: rgba(0, 0, 0, 0.5);
 }
 
 :root[data-theme='light'] {
   color-scheme: light;
+}
+
+/* Menus (context menus and dropdowns) are one step darker than the surface they open over, so they stand out from the page: a dark
+   slate menu on the light theme, a menu just under the editor on the dark one. Everything inside reads these tokens, so re-declaring
+   them on .menu is all it takes. (--accent is left alone: a custom property cannot be derived from itself.) */
+.menu {
+  --bg-raised: #444444;
+  --border-strong: #444444;
+  --border: #5a5a5a;
+  --text: #e2e2e2;
+  --text-2: #bdbdbd;
+  --text-3: #a0a0a0;
+  --danger: #f68e86;
+  --accent-tint-strong: color-mix(in srgb, var(--accent) 36%, #444444);
+  --shadow-menu: 3px 4px 10px -2px rgba(0, 0, 0, 0.22);
+}
+:root[data-theme='light'] .menu .menu-item.on { color: var(--text); }
+:root[data-theme='dark'] .menu {
+  --bg-raised: #262626;
+  --border-strong: #484848;
+  --border: #383838;
+  --accent-tint-strong: color-mix(in srgb, var(--accent) 36%, #262626);
+  --shadow-menu: 3px 4px 10px -2px rgba(0, 0, 0, 0.5);
 }
