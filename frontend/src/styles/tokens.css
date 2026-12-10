@@ -77,3 +77,17 @@
 :root[data-theme='light'] {
   color-scheme: light;
 }
+
+/* Code colours the user can pick (Settings > Editor). Without data-syntax the palette follows the theme: classic in light, IntelliJ in dark. */
+:root[data-theme='light'][data-syntax='classic'] {
+  --syn-keyword: var(--accent); --syn-string: #2f7d3f; --syn-number: #b4541a; --syn-function: #7a4bc4; --syn-type: #0b7a8a;
+}
+:root[data-theme='dark'][data-syntax='classic'] {
+  --syn-keyword: var(--accent); --syn-string: #6cc17e; --syn-number: #e0955a; --syn-function: #b79cf0; --syn-type: #4cc2d1;
+}
+:root[data-theme='light'][data-syntax='intellij'] {
+  --syn-keyword: #0033b3; --syn-string: #067d17; --syn-number: #1750eb; --syn-function: #00627a; --syn-type: #871094;
+}
+:root[data-theme='dark'][data-syntax='intellij'] {
+  --syn-keyword: #cf8e6d; --syn-string: #6aab73; --syn-number: #2aacb8; --syn-function: #56a8f5; --syn-type: #c77dbb;
+}

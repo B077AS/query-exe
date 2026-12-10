@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {
-  mdiCheck, mdiFileTreeOutline, mdiInformationOutline, mdiKeyboardOutline, mdiLanConnect, mdiMagnify, mdiMonitor, mdiPaletteOutline, mdiCodeBraces,
+  mdiCheck, mdiFileTreeOutline, mdiInformationOutline, mdiKeyboardOutline, mdiLanConnect, mdiMagnify, mdiMonitor, mdiPaletteOutline, mdiCodeTags,
   mdiWeatherNight, mdiWhiteBalanceSunny, mdiOpenInNew, mdiPlayOutline, mdiPencilOutline, mdiTabPlus, mdiTableLarge,
   mdiApplicationOutline, mdiBugOutline, mdiDesktopTowerMonitor, mdiGithub, mdiLanguageJava, mdiLinux, mdiMicrosoftWindows, mdiPackageVariantClosed, mdiTagOutline,
 } from '@mdi/js';
@@ -12,12 +12,13 @@ import { scheme, theme } from '../theme';
 import { confirm, fail, prefs, savePref, toast } from '../ui';
 import AppDialog from './AppDialog.vue';
 import Icon from './Icon.vue';
+import Seg from './Seg.vue';
 import Logo from './Logo.vue';
 
 type Section = typeof dialogs.settingsSection;
 const sections: { key: Section; label: string; icon: string }[] = [
   { key: 'appearance', label: 'Appearance', icon: mdiPaletteOutline },
-  { key: 'editor', label: 'Editor', icon: mdiCodeBraces },
+  { key: 'editor', label: 'Editor', icon: mdiCodeTags },
   { key: 'connections', label: 'Connections', icon: mdiFileTreeOutline },
   { key: 'shortcuts', label: 'Shortcuts', icon: mdiKeyboardOutline },
   { key: 'about', label: 'About', icon: mdiInformationOutline },
@@ -33,6 +34,12 @@ const onSwatch = (key: string): string => {
   const a = ACCENTS.find((x) => x.key === key)!;
   return scheme.value === 'dark' ? a.onDark : a.onLight;
 };
+const syntax = computed({ get: () => prefs.syntax, set: (v: typeof prefs.syntax) => savePref('syntax', v) });
+const syntaxHint = computed(() => ({
+  auto: 'Classic in light, IntelliJ in dark',
+  classic: 'Accent-coloured keywords, in both themes',
+  intellij: 'Blue keywords in light, orange in dark',
+})[prefs.syntax]);
 const accentName = computed(() => ACCENTS.find((a) => a.key === theme.accent)?.name ?? '');
 
 // ---- editor -------------------------------------------------------------------------------------------------------
@@ -186,6 +193,9 @@ const links = [
 
         <!-- ================= editor ================= -->
         <template v-else-if="section === 'editor'">
+          <div class="label">Code colours <i class="vsep" /><span class="hint">{{ syntaxHint }}</span></div>
+          <Seg v-model="syntax" style="align-self: flex-start; margin-bottom: 14px" :options="[{ value: 'auto', label: 'Match theme' }, { value: 'classic', label: 'Classic' }, { value: 'intellij', label: 'IntelliJ' }]" />
+
           <div class="label">Font size <i class="vsep" /><span class="hint">{{ prefs.editorFontSize }} px</span></div>
           <div class="slider">
             <span class="mono">{{ sizeMin }}</span>
