@@ -16,6 +16,7 @@ import PasswordDialog from './components/PasswordDialog.vue';
 import PromptDialog from './components/PromptDialog.vue';
 import ScriptDialog from './components/ScriptDialog.vue';
 import ValueDialog from './components/ValueDialog.vue';
+import FieldMenu from './components/FieldMenu.vue';
 import ExplainDialog from './components/ExplainDialog.vue';
 import SettingsDialog from './components/SettingsDialog.vue';
 import TableEditor from './components/TableEditor.vue';
@@ -61,4 +62,5 @@ onMounted(async () => {
   <FolderDialog />
   <ConfirmDialog />
   <TransactionDialog />
+  <FieldMenu />
 </template>
