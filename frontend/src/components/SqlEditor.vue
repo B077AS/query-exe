@@ -43,6 +43,8 @@ const host = ref<HTMLDivElement>();
 let view: EditorView | null = null;
 const language = new Compartment();
 const wrapping = new Compartment();
+/** The editor's class list is rewritten by CodeMirror on every update, so an extra class has to come through its own attributes. */
+const keeping = new Compartment();
 const sizing = new Compartment();
 
 const dialects = { PostgreSQL, MySQL, MariaDB: MariaSQL, SQLServer: MSSQL, SQLite, H2: StandardSQL } as const;
@@ -80,12 +82,14 @@ const theme = EditorView.theme({
   '.cm-content': { caretColor: 'var(--accent)', padding: '8px 0' },
   '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--accent)', borderLeftWidth: '2px' },
   '.cm-gutters': { backgroundColor: 'var(--bg-side)', color: 'var(--text-3)', border: 'none', borderRight: '1px solid var(--border)' },
-  '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground': { backgroundColor: 'color-mix(in srgb, var(--accent) 32%, transparent)' },
+  // the selection is drawn only while the editor has the focus: clicking elsewhere (a search field, the grid) clears it from view
+  '.cm-selectionBackground': { backgroundColor: 'transparent' },
+  '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, &.keep-selection > .cm-scroller > .cm-selectionLayer .cm-selectionBackground': { backgroundColor: 'color-mix(in srgb, var(--accent) 32%, transparent)' },
   '.cm-selectionMatch': { backgroundColor: 'color-mix(in srgb, var(--accent) 18%, transparent)' },
   '.cm-matchingBracket': { backgroundColor: 'var(--accent-tint-strong)', outline: '1px solid var(--accent)' },
   '.cm-placeholder': { color: 'var(--text-3)' },
   '.cm-error-range': { textDecoration: 'underline wavy var(--danger)', textUnderlineOffset: '3px' },
-  '.cm-tooltip': { backgroundColor: 'var(--bg-raised)', border: '1px solid var(--border-strong)', borderRadius: 'var(--radius-lg)', boxShadow: 'var(--shadow)', color: 'var(--text)' },
+  '.cm-tooltip': { backgroundColor: 'var(--bg-raised)', border: '1px solid var(--border-strong)', borderRadius: 'var(--radius-lg)', boxShadow: 'var(--shadow-menu)', color: 'var(--text)' },
   '.cm-tooltip.cm-tooltip-autocomplete > ul': { fontFamily: 'var(--mono)', fontSize: '12px' },
   '.cm-tooltip-autocomplete ul li[aria-selected]': { backgroundColor: 'var(--accent-tint-strong)', color: 'var(--text)' },
   '.cm-completionDetail': { color: 'var(--text-3)' },
@@ -231,7 +235,16 @@ function comment(): void {
   view.focus();
 }
 
-defineExpose({ request, focus, select, insert, setText, selectedOrAll, replaceRange, hasSelection, selectedText, deleteSelection, selectEverything, find, comment, showFindHighlights, setFind, nextMatch, previousMatch, replaceOne, replaceEverything, matchInfo });
+/** True from a right click inside the selection until its menu closes: the selection and the caret stay as they were. */
+let holdSelection = false;
+
+/** Keeps the selection drawn although the focus is elsewhere (the editor's context menu has it while it is open). */
+function keepSelection(on: boolean): void {
+  if (!on) holdSelection = false;
+  view?.dispatch({ effects: keeping.reconfigure(on ? EditorView.editorAttributes.of({ class: 'keep-selection' }) : []) });
+}
+
+defineExpose({ keepSelection, request, focus, select, insert, setText, selectedOrAll, replaceRange, hasSelection, selectedText, deleteSelection, selectEverything, find, comment, showFindHighlights, setFind, nextMatch, previousMatch, replaceOne, replaceEverything, matchInfo });
 
 onMounted(() => {
   view = new EditorView({
@@ -247,6 +260,26 @@ onMounted(() => {
         EditorState.languageData.of(() => [{ autocomplete: completions }]),
         tableLinks(() => props.engine, () => props.catalog, (table) => emit('inspect', table)),
         wrapping.of(props.wordWrap ? EditorView.lineWrapping : []),
+        keeping.of([]),
+        // A right click inside the selection leaves the selection and the caret where they are (the browser would move the caret);
+        // outside it the click moves the caret as usual.
+        EditorView.domEventHandlers({
+          mousedown(event, v) {
+            if (event.button !== 2) {
+              holdSelection = false;
+              return false;
+            }
+            const at = v.posAtCoords({ x: event.clientX, y: event.clientY });
+            if (at === null || !v.state.selection.ranges.some((r) => !r.empty && at >= r.from && at <= r.to)) return false;
+            event.preventDefault();
+            holdSelection = true;
+            v.focus();
+            return true;
+          },
+        }),
+        // while the menu of a right click inside the selection is open, whatever the browser does to the selection is ignored
+        // (typing, cutting and the menu's own commands are not selections made by the user, so they still go through)
+        EditorState.transactionFilter.of((tr) => (holdSelection && !tr.docChanged && tr.isUserEvent('select') ? [] : tr)),
         sizing.of(EditorView.theme({ '.cm-scroller': { fontSize: props.fontSize + 'px' } })),
         keymap.of([
           // Tab takes the highlighted suggestion (the first one when the list opens); with no list open it indents as before

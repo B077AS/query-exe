@@ -169,6 +169,11 @@ const links = [
             </button>
           </div>
 
+          <div class="switch-row" style="margin-top: 22px" @click="savePref('tabStrip', !prefs.tabStrip)">
+            <div><div class="t">Colour strip on query tabs</div><div class="hint">A coloured bar on the active tab, in the colour of its connection or folder.</div></div>
+            <span class="switch" :class="{ on: prefs.tabStrip }"><i /></span>
+          </div>
+
           <div class="label" style="margin-top: 22px">Preview</div>
           <div class="live">
             <span class="btn primary">Primary action</span>
@@ -378,7 +383,6 @@ kbd { min-width: 28px; height: 26px; padding: 0 9px; display: inline-grid; place
 /* about */
 .hero { display: flex; align-items: center; gap: 18px; padding: 18px 20px; border: 1px solid var(--accent); border-radius: var(--radius);
   background: var(--bg-raised); }
-.ab-logo { border-radius: 9px; }
 .ab-title { display: flex; align-items: center; gap: 10px; }
 .ab-name { font-size: 22px; font-weight: 800; }
 .ab-version { padding: 2px 9px; border-radius: var(--radius); background: var(--accent); color: var(--on-accent); font-size: 11px; font-weight: 700; }

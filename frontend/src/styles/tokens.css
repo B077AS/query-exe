@@ -9,7 +9,8 @@
 
   --bg: #fcfcfb; /* editor, grid, home */
   --bg-side: #f3f3f1; /* sidebar, toolbars, native title bar */
-  --bg-raised: #ffffff; /* inputs, popovers, dialogs */
+  --bg-raised: #ffffff; /* popovers, dialogs, menus */
+  --bg-field: #ffffff; /* text fields: the dialog surface itself, outlined by its border */
   --bg-hover: #ebebe8;
   --border: #e2e2de;
   --border-strong: #cfcfca;
@@ -37,6 +38,10 @@
   --syn-type: #0b7a8a;
 
   --shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+  /* things that float above the app (dialogs, menus, popovers) need depth, not just a hairline: the scrim dims what is behind a dialog */
+  --shadow-dialog: 0 18px 48px rgba(0, 0, 0, 0.22), 0 2px 6px rgba(0, 0, 0, 0.1);
+  --shadow-menu: 0 8px 24px rgba(0, 0, 0, 0.18), 0 1px 3px rgba(0, 0, 0, 0.1);
+  --scrim: rgba(12, 12, 10, 0.55);
 }
 
 :root[data-theme='dark'] {
@@ -45,6 +50,7 @@
   --bg: #1e1f22;
   --bg-side: #2b2d30;
   --bg-raised: #2b2d30;
+  --bg-field: color-mix(in srgb, var(--bg-raised) 72%, var(--bg)); /* only a hair under the dialog, not the editor black */
   --bg-hover: #34373c;
   --border: #3d3f45;
   --border-strong: #50545b;
@@ -63,6 +69,9 @@
   --syn-function: #56a8f5;
   --syn-type: #c77dbb;
   --shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  --shadow-dialog: 0 18px 48px rgba(0, 0, 0, 0.6), 0 2px 6px rgba(0, 0, 0, 0.4);
+  --shadow-menu: 0 8px 24px rgba(0, 0, 0, 0.55), 0 1px 3px rgba(0, 0, 0, 0.4);
+  --scrim: rgba(0, 0, 0, 0.62);
 }
 
 :root[data-theme='light'] {

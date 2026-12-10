@@ -53,7 +53,7 @@ function key(e: KeyboardEvent): void {
     <!-- The menu lives in <body>, outside the dialog: a modal dialog turns body pointer events off and treats a press outside
          itself as a dismiss. So the menu re-enables pointer events, keeps the press and wheel to itself, and (mousedown.prevent)
          keeps the input focused so grabbing the scrollbar does not close the list. -->
-    <div v-if="open && matches.length" class="menu suggest" :style="{ left: pos.left + 'px', top: pos.top + 'px', width: pos.width + 'px' }"
+    <div v-if="open && matches.length" class="menu suggest flat" :style="{ left: pos.left + 'px', top: pos.top + 'px', width: pos.width + 'px' }"
       @mousedown.prevent @pointerdown.stop @wheel.stop>
       <div v-for="(m, i) in matches" :key="m" class="menu-item" :data-highlighted="i === index ? '' : undefined" @mousedown.prevent="pick(m)">{{ m }}</div>
     </div>

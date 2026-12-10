@@ -375,7 +375,45 @@ const title = computed(() => (phase.value === 'setup' ? 'Generate data' : phase.
       <span class="pill">{{ tableName }}</span>
     </template>
 
-    <div v-if="phase === 'setup' && loading" class="empty">Reading the table…</div>
+    <!-- the same boxes as the loaded dialog, at the same heights, so nothing moves when the table has been read -->
+    <div v-if="phase === 'setup' && loading" class="loading" aria-busy="true" aria-label="Reading the table">
+      <div class="top">
+        <div class="field" style="width: 150px"><span class="label">Rows to add</span><span class="bar tall" /></div>
+        <div class="choices"><span v-for="n in 4" :key="n" class="bar tall" style="width: 58px" /></div>
+        <span class="sp" />
+        <div class="field" style="width: 110px"><span class="label">Batch size</span><span class="bar tall" /></div>
+        <div class="field" style="width: 110px"><span class="label">Seed</span><span class="bar tall" /></div>
+      </div>
+      <div class="split">
+        <div class="cols">
+          <table class="dgrid trunc static skeleton">
+            <thead><tr><th>Column</th><th>Type</th><th>Generator</th><th class="num">Empty</th></tr></thead>
+            <tbody>
+              <tr v-for="n in 9" :key="n">
+                <td v-for="i in 4" :key="i"><span class="bar" :style="{ width: 40 + ((n * 17 + i * 29) % 50) + '%', animationDelay: ((n + i) % 3) * 0.1 + 's' }" /></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="panel">
+          <span class="bar tall" style="width: 50%" />
+          <div class="field"><span class="label">Generator</span><span class="bar tall" /></div>
+          <div class="field"><span class="label">Options</span><span class="bar tall" /></div>
+          <div class="field"><span class="bar tall" /></div>
+        </div>
+      </div>
+      <div class="sub">Preview of the first rows</div>
+      <div class="preview">
+        <table class="dgrid trunc static skeleton">
+          <thead><tr><th v-for="n in 4" :key="n">&nbsp;</th></tr></thead>
+          <tbody>
+            <tr v-for="n in PREVIEW_ROWS" :key="n">
+              <td v-for="i in 4" :key="i"><span class="bar" :style="{ width: 40 + ((n * 17 + i * 29) % 50) + '%', animationDelay: ((n + i) % 3) * 0.1 + 's' }" /></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
 
     <template v-else-if="phase === 'setup'">
       <div class="top">
@@ -555,6 +593,8 @@ const title = computed(() => (phase.value === 'setup' ? 'Generate data' : phase.
 .preview td { max-width: 200px; }
 /* the same pulsing blocks as the driver versions of the connection dialog */
 .skeleton { pointer-events: none; }
+.loading { display: contents; }
+.bar.tall { display: block; height: 28px; width: 100%; border-radius: var(--radius); background: var(--bg-hover); animation: pulse 1.2s ease-in-out infinite; }
 .skeleton .bar { display: block; height: 10px; min-width: 32px; border-radius: 3px; background: var(--bg-hover); animation: pulse 1.2s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: 0.45; } }
 /* separate buttons, not one joined group; the chosen one is tinted */

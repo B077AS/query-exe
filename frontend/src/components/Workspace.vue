@@ -123,7 +123,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
         <button class="ib" title="Settings (Ctrl+,)" @click="dialogs.settings = true"><Icon :path="mdiCogOutline" /></button>
       </div>
 
-      <div v-if="app.tabs.length > 0" class="tabs" role="tablist">
+      <div v-if="app.tabs.length > 0" class="tabs" :class="{ 'no-strip': !prefs.tabStrip }" role="tablist">
         <div v-for="tab in app.tabs" :key="tab.id" class="tab" :class="{ on: tab.id === app.activeTab, off: !tabConnections[tab.id].open }" :style="tabConnections[tab.id].style" role="tab" :title="tabTip(tab)"
           @mousedown="app.activeTab = tab.id; onMiddle($event, tab)">
           <span class="conn">{{ tabConnections[tab.id].label }}</span>
@@ -135,7 +135,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
         <DropdownMenuRoot v-if="openSessions.length > 1">
           <DropdownMenuTrigger class="ib add" title="New query (Ctrl+T)"><Icon :path="mdiPlus" /></DropdownMenuTrigger>
           <DropdownMenuPortal>
-            <DropdownMenuContent class="menu" align="start" :side-offset="4">
+            <DropdownMenuContent class="menu flat" align="start" :side-offset="4">
               <div class="menu-label">New query on</div>
               <DropdownMenuItem v-for="s in openSessions" :key="s.connectionId" class="menu-item" :class="{ on: current?.connectionId === s.connectionId }" @select="newTab(s.connectionId)">
                 <span class="badge">{{ engineBadge(s.info.type) }}</span>{{ s.info.name }}
@@ -169,6 +169,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 .ib.commit.on { width: auto; padding: 0 7px; gap: 4px; grid-auto-flow: column; background: var(--accent-tint-strong); color: var(--accent); }
 .ib.commit .cnt { font: 600 12px var(--mono); }
 .txdot { width: 7px; height: 7px; border-radius: 50%; background: var(--warn); flex: none; }
+.tabs.no-strip .tab.on::after { display: none; }
 .tab.on::after { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--conn); }
 .conn { font: 600 10.5px var(--mono); padding: 1px 5px; border-radius: 3px; background: color-mix(in srgb, var(--conn) 18%, var(--bg)); color: var(--conn); white-space: nowrap; flex: none; }
 .tab.off .conn { background: var(--bg-hover); color: var(--text-3); }
