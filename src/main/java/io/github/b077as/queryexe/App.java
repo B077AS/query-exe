@@ -91,14 +91,14 @@ public class App {
     private static final Map<String, Class<?>> UI_KEYS = Map.of(
             "treeWidth", Number.class, "resultHeight", Number.class, "connectionsView", String.class,
             "editorFontSize", Number.class, "rowLimitNotice", Boolean.class, "wordWrap", Boolean.class, "treeMode", String.class,
-            "tabStrip", Boolean.class);
+            "tabStrip", Boolean.class, "syntax", String.class);
     private static final Set<String> CONNECTION_VIEWS = Set.of("grid", "list");
     private static final Set<String> TREE_MODES = Set.of("all", "focus");
+    private static final Set<String> SYNTAX_PALETTES = Set.of("auto", "classic", "intellij");
 
     private final Application app;
     private final boolean dev;
     private final boolean smoke;
-    /** The API of the window that is open now. */
     private volatile Api api;
     private int newWindows;
     private CompletableFuture<Void> closingDatabases;
@@ -446,7 +446,8 @@ public class App {
             boolean valid = kind == Number.class ? value.getAsJsonPrimitive().isNumber()
                     : kind == Boolean.class ? value.getAsJsonPrimitive().isBoolean() : value.getAsJsonPrimitive().isString();
             if (!valid || (key.equals("connectionsView") && !CONNECTION_VIEWS.contains(value.getAsString()))
-                    || (key.equals("treeMode") && !TREE_MODES.contains(value.getAsString()))) {
+                    || (key.equals("treeMode") && !TREE_MODES.contains(value.getAsString()))
+                    || (key.equals("syntax") && !SYNTAX_PALETTES.contains(value.getAsString()))) {
                 throw new IllegalArgumentException("Invalid value for " + key);
             }
             JsonObject ui = uiSettings().deepCopy();

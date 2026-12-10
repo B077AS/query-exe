@@ -1,4 +1,4 @@
-import { reactive } from 'vue';
+import { reactive, watch } from 'vue';
 
 // Small shared UI state: toasts, a confirmation dialog, and the saved UI preferences.
 import { api } from './api';
@@ -96,7 +96,15 @@ export const prefs = reactive({
   tabStrip: saved.tabStrip !== false,
   /** 'all': every connection is a root of the tree. 'focus': one connection at a time fills the tree, with a way back. */
   treeMode: (saved.treeMode === 'focus' ? 'focus' : 'all') as 'all' | 'focus',
+  /** The code colours: 'auto' follows the theme (classic in light, IntelliJ in dark), or one palette in both. */
+  syntax: (saved.syntax === 'classic' || saved.syntax === 'intellij' ? saved.syntax : 'auto') as 'auto' | 'classic' | 'intellij',
 });
+
+// tokens.css picks the palette from data-syntax; without it the colours follow the theme
+watch(() => prefs.syntax, (syntax) => {
+  if (syntax === 'auto') delete document.documentElement.dataset.syntax;
+  else document.documentElement.dataset.syntax = syntax;
+}, { immediate: true });
 
 export function savePref<K extends keyof typeof prefs>(key: K, value: (typeof prefs)[K]): void {
   prefs[key] = value;
