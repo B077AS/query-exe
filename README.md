@@ -86,7 +86,7 @@ Single servers only for now (no Cluster or Sentinel).
 
 ### Make it yours
 
-Light, dark or system theme, nine accent colours, and keyboard shortcuts for the common actions.
+Light, dark or system theme, ten accent colours (silver by default), an optional colour strip on query tabs, and keyboard shortcuts for the common actions.
 
 <table>
   <tr>

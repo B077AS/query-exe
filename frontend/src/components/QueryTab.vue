@@ -174,7 +174,7 @@ defineExpose({ save, openFile, format, runAll, runStatement, explain });
 
 <template>
   <div ref="root" class="qtab">
-    <ContextMenuRoot @update:open="(open: boolean) => open && (hasSelection = editor?.hasSelection() ?? false)">
+    <ContextMenuRoot @update:open="(open: boolean) => { editor?.keepSelection(open); if (open) hasSelection = editor?.hasSelection() ?? false; }">
       <ContextMenuTrigger as-child>
         <div class="editor">
           <SqlEditor ref="editor" v-model="tab.text" :engine="info?.type ?? ''" :catalog="catalog" :keys="keys" :font-size="prefs.editorFontSize" :word-wrap="prefs.wordWrap"

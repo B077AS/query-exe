@@ -92,6 +92,8 @@ export const prefs = reactive({
   connectionsView: (saved.connectionsView === 'list' ? 'list' : 'grid') as 'grid' | 'list',
   editorFontSize: typeof saved.editorFontSize === 'number' ? saved.editorFontSize : 13,
   wordWrap: saved.wordWrap === true,
+  /** The coloured bar on top of the front query tab, in the colour of its connection or folder. On unless turned off. */
+  tabStrip: saved.tabStrip !== false,
   /** 'all': every connection is a root of the tree. 'focus': one connection at a time fills the tree, with a way back. */
   treeMode: (saved.treeMode === 'focus' ? 'focus' : 'all') as 'all' | 'focus',
 });

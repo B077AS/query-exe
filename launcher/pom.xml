@@ -17,12 +17,13 @@
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <maven.compiler.release>25</maven.compiler.release>
-        <jolt.version>0.5.2</jolt.version>
+        <jolt.version>0.5.3</jolt.version>
         <!-- Jpack.startNow / whenShown (stay open until the client is on screen). Keep in step with jpack.plugin.version and
              jpack.api.version in the root pom. -->
         <jpack.api.version>0.1.3</jpack.api.version>
         <lombok.version>1.18.42</lombok.version>
         <launcher.demo>false</launcher.demo>
+        <launcher.demo.scenario>update</launcher.demo.scenario>
         <!-- Fixed jar entry timestamps: the same sources give the same bytes, so the launcher part of a release keeps its
              hash (and installed copies do not download it again) until the launcher changes. The workflow does not bump
              this project's version for the same reason. -->
@@ -155,6 +156,7 @@
                     <arguments>
                         <argument>--enable-native-access=ALL-UNNAMED</argument>
                         <argument>-Dlauncher.demo=${launcher.demo}</argument>
+                        <argument>-Dlauncher.demo.scenario=${launcher.demo.scenario}</argument>
                         <argument>-classpath</argument>
                         <classpath/>
                         <argument>io.github.b077as.queryexe.launcher.Boot</argument>

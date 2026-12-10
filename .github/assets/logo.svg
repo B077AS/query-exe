@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="256" height="256">
+  <!-- The logo: the database-with-a-bolt outline (Lucide "database-zap", 24-unit drawing) in white on the neutral grey tile shared with
+       the other apps of the family (#555555, visible on dark and light taskbars). Tile corners of 6 of 48 units. The outline is placed
+       at 1.6x so that it is as tall as the letter of the sibling logos, and centred. tools/AppIcon.java draws every icon size from the
+       same shapes. -->
+  <rect width="48" height="48" rx="6" fill="#555555"/>
+  <g transform="translate(4.00 4.960) scale(1.6)" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+    <ellipse cx="12" cy="5" rx="9" ry="3"/>
+    <path d="M3 5V19A9 3 0 0 0 15 21.84"/>
+    <path d="M21 5V8"/>
+    <path d="M21 12L18 17H22L19 22"/>
+    <path d="M3 12A9 3 0 0 0 14.59 14.87"/>
+  </g>
+</svg>

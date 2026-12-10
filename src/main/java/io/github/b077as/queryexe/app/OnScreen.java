@@ -25,14 +25,23 @@ public final class OnScreen {
 
     public static void show(Application app, WebWindow window) {
         // Showing brings the window to the front, which is wanted when it first appears and never again: the fallback timer
-        // and a reloaded page must not pull it over whatever the user switched to since.
+        // and a reloaded page must not pull it over whatever the user switched to since. While the window shows its placeholder
+        // it counts as not visible, so this is also what puts the page in the placeholder's place.
         if (!window.isVisible()) {
             window.show();
         }
+        announce(app);
+    }
+
+    /**
+     * Tells the stub that the window is on screen without showing it: for a window that already shows its placeholder (Jolt draws it
+     * the moment the window is created), so the launcher hands over to the skeleton instead of waiting for the page. UI thread.
+     */
+    public static void announce(Application app) {
         if (!Jpack.isAvailable() || !SAID.compareAndSet(false, true)) {
             return;
         }
-        // Queued on the UI thread after show(), so the window is visible before the launcher hears of it and closes.
+        // Queued on the UI thread after show() (or the window's creation), so it is painted before the launcher hears of it and closes.
         app.dispatch(() -> Thread.ofVirtual().name("jpack-shown").start(OnScreen::tellTheStub));
     }
 

@@ -41,7 +41,7 @@
 
 .input {
   height: 28px; width: 100%; border: 1px solid var(--border-strong); border-radius: var(--radius);
-  background: var(--bg); padding: 0 8px; color: var(--text); font-size: 12.5px;
+  background: var(--bg-field); padding: 0 8px; color: var(--text); font-size: 12.5px;
 }
 .input.mono { font-family: var(--mono); }
 .input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); }
@@ -56,7 +56,7 @@
 
 .chk {
   width: 14px; height: 14px; display: inline-grid; place-items: center; flex: none;
-  border: 1px solid var(--border-strong); border-radius: 3px; background: var(--bg); color: var(--on-accent);
+  border: 1px solid var(--border-strong); border-radius: 3px; background: var(--bg-field); color: var(--on-accent);
 }
 .chk.on { background: var(--accent); border-color: var(--accent); }
 .check-row { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
@@ -74,14 +74,16 @@
 
 /* ---- menus (reka ContextMenu / DropdownMenu content) ---- */
 .menu {
-  min-width: 180px; padding: 4px; background: var(--bg-raised); border: 1px solid var(--border-strong);
-  border-radius: var(--radius-lg); box-shadow: var(--shadow); z-index: 100;
+  min-width: max(148px, var(--reka-dropdown-menu-trigger-width, 0px)); padding: 3px; font-size: 12px; background: var(--bg-raised); border: 1px solid var(--border-strong);
+  border-radius: 3px; box-shadow: var(--shadow-menu); z-index: 100;
   max-height: var(--reka-dropdown-menu-content-available-height, 70vh); overflow: auto;
 }
 .menu-item {
-  display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border-radius: var(--radius);
+  display: flex; align-items: center; gap: 8px; height: 24px; padding: 0 8px; border-radius: 2px;
   color: var(--text); outline: none; white-space: nowrap;
 }
+/* the option lists of a combobox (Pick, TypeInput's suggestions): the hovered / chosen row has square corners */
+.menu.flat .menu-item { border-radius: 0; }
 .menu-item .i { color: var(--text-2); }
 .menu-item[data-highlighted] { background: var(--accent-tint-strong); }
 /* the chosen option of a dropdown: a tinted background and accent text, never a tick */
@@ -90,13 +92,13 @@
 .menu-item[data-disabled] { opacity: 0.45; }
 .menu-item.danger, .menu-item.danger .i { color: var(--danger); }
 .menu-item .shortcut { margin-left: auto; padding-left: 20px; color: var(--text-3); font: 11px var(--mono); }
-.menu-sep { height: 1px; background: var(--border); margin: 4px 0; }
-.menu-label { padding: 4px 8px; font-size: 11px; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.05em; }
+.menu-sep { height: 1px; background: var(--border); margin: 3px 0; }
+.menu-label { padding: 3px 8px; font-size: 11px; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.05em; }
 
 /* a floating panel with controls (reka PopoverContent): the surface of a menu; its z-index stays below the menus it opens */
 .popover {
   padding: 10px; background: var(--bg-raised); border: 1px solid var(--border-strong);
-  border-radius: var(--radius-lg); box-shadow: var(--shadow); z-index: 90; outline: none;
+  border-radius: var(--radius-lg); box-shadow: var(--shadow-menu); z-index: 90; outline: none;
 }
 
 /* ---- side rail of the Settings and connection dialogs (one copy, so they cannot drift apart) ---- */
@@ -109,13 +111,13 @@
 .rail-item.on .icon { color: var(--accent); }
 
 /* ---- dialogs ---- */
-.scrim { position: fixed; inset: 0; background: color-mix(in srgb, var(--bg-side) 70%, transparent); z-index: 50; }
+.scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 50; }
 /* focused when it opens, so that the keyboard starts inside it; the whole box needs no ring for that */
 .dlg:focus-visible { outline: none; }
 .dlg {
   position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 51;
   max-width: calc(100vw - 48px); max-height: calc(100vh - 48px); display: flex; flex-direction: column;
-  background: var(--bg-raised); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); box-shadow: var(--shadow);
+  background: var(--bg-raised); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); box-shadow: var(--shadow-dialog);
 }
 .dlg-head { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
 .dlg-head h2 { font-size: 14px; font-weight: 600; }
