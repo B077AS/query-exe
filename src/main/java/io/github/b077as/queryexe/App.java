@@ -89,7 +89,8 @@ public class App {
     /** UI preferences the page may remember, and what kind of value each is. */
     private static final Map<String, Class<?>> UI_KEYS = Map.of(
             "treeWidth", Number.class, "resultHeight", Number.class, "connectionsView", String.class,
-            "editorFontSize", Number.class, "rowLimitNotice", Boolean.class, "wordWrap", Boolean.class, "treeMode", String.class);
+            "editorFontSize", Number.class, "rowLimitNotice", Boolean.class, "wordWrap", Boolean.class, "treeMode", String.class,
+            "tabStrip", Boolean.class);
     private static final Set<String> CONNECTION_VIEWS = Set.of("grid", "list");
     private static final Set<String> TREE_MODES = Set.of("all", "focus");
 

@@ -12,7 +12,7 @@ createApp(App).mount('#app');
 // The web view's own context menu (Back, Reload, Inspect...) has no place in a desktop app; inputs and the editor keep theirs.
 document.addEventListener('contextmenu', (event) => {
   const target = event.target as HTMLElement | null;
-  if (!target?.closest('input, textarea, .cm-content')) event.preventDefault();
+  if (!target?.closest('input, textarea, .cm-content, [data-field-menu]')) event.preventDefault();
 });
 
 // File drops: <html data-jolt-drop-strict> (index.html) makes Jolt refuse a file drag outside a [data-jolt-drop] area.

@@ -169,6 +169,11 @@ const links = [
             </button>
           </div>
 
+          <div class="switch-row" style="margin-top: 22px" @click="savePref('tabStrip', !prefs.tabStrip)">
+            <div><div class="t">Colour strip on query tabs</div><div class="hint">A coloured bar on the active tab, in the colour of its connection or folder.</div></div>
+            <span class="switch" :class="{ on: prefs.tabStrip }"><i /></span>
+          </div>
+
           <div class="label" style="margin-top: 22px">Preview</div>
           <div class="live">
             <span class="btn primary">Primary action</span>

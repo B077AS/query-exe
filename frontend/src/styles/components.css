@@ -41,7 +41,7 @@
 
 .input {
   height: 28px; width: 100%; border: 1px solid var(--border-strong); border-radius: var(--radius);
-  background: var(--bg); padding: 0 8px; color: var(--text); font-size: 12.5px;
+  background: var(--bg-field); padding: 0 8px; color: var(--text); font-size: 12.5px;
 }
 .input.mono { font-family: var(--mono); }
 .input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); }
@@ -56,7 +56,7 @@
 
 .chk {
   width: 14px; height: 14px; display: inline-grid; place-items: center; flex: none;
-  border: 1px solid var(--border-strong); border-radius: 3px; background: var(--bg); color: var(--on-accent);
+  border: 1px solid var(--border-strong); border-radius: 3px; background: var(--bg-field); color: var(--on-accent);
 }
 .chk.on { background: var(--accent); border-color: var(--accent); }
 .check-row { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
@@ -74,7 +74,7 @@
 
 /* ---- menus (reka ContextMenu / DropdownMenu content) ---- */
 .menu {
-  min-width: 168px; padding: 3px; background: var(--bg-raised); border: 1px solid var(--border-strong);
+  min-width: max(148px, var(--reka-dropdown-menu-trigger-width, 0px)); padding: 3px; font-size: 12px; background: var(--bg-raised); border: 1px solid var(--border-strong);
   border-radius: 3px; box-shadow: var(--shadow-menu); z-index: 100;
   max-height: var(--reka-dropdown-menu-content-available-height, 70vh); overflow: auto;
 }
