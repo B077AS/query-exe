@@ -13,7 +13,7 @@ const darkQuery = matchMedia('(prefers-color-scheme: dark)');
 
 export const theme = reactive({
   preference: (boot?.preference ?? 'dark') as Preference,
-  accent: boot?.accent ?? 'rose',
+  accent: boot?.accent ?? 'silver',
   systemDark: darkQuery.matches,
 });
 

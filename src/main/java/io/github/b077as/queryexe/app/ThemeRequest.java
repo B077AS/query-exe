@@ -26,7 +26,7 @@ public class ThemeRequest {
     private int onAccent;
 
     public static final java.util.Set<String> PREFERENCES = java.util.Set.of("system", "light", "dark");
-    public static final java.util.Set<String> ACCENTS = java.util.Set.of("blue", "teal", "green", "orange", "red", "pink", "rose", "violet", "graphite");
+    public static final java.util.Set<String> ACCENTS = java.util.Set.of("silver", "blue", "teal", "green", "orange", "red", "pink", "rose", "violet", "graphite");
     private static final Pattern HEX_COLOR = Pattern.compile("#[0-9a-fA-F]{6}");
 
     public static ThemeRequest parse(JsonObject params) {

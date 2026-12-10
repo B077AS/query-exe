@@ -29,6 +29,7 @@ import io.github.b077as.queryexe.app.ErrorPage;
 import io.github.b077as.queryexe.app.OnScreen;
 import io.github.b077as.queryexe.app.PageRpc;
 import io.github.b077as.queryexe.app.Params;
+import io.github.b077as.queryexe.app.Skeleton;
 import io.github.b077as.jolt.Rpc;
 import io.github.b077as.queryexe.app.ThemeRequest;
 import io.github.b077as.queryexe.store.AppSettings;
@@ -65,8 +66,8 @@ import lombok.extern.slf4j.Slf4j;
 public class App {
 
     private static final String APP_ID = "com.queryexe.app";
-    /** Dark with the rose accent until the user chooses otherwise; the colour is the dark sidebar (#2b2d30), so the first paint is dark too. */
-    private static final Appearance DEFAULT_APPEARANCE = new Appearance("dark", "rose", "dark", 0x2B2D30);
+    /** Dark with the silver accent until the user chooses otherwise; the colour is the dark sidebar (#2b2d30), so the first paint is dark too. */
+    private static final Appearance DEFAULT_APPEARANCE = new Appearance("dark", "silver", "dark", 0x2B2D30);
     private static final String DEV_SERVER = "http://127.0.0.1:5173";
     /** The normal size of the window (what Restore gives after maximizing), and the smallest it can be resized to: the same as Parsel. */
     private static final int WINDOW_WIDTH = 1280;
@@ -146,7 +147,13 @@ public class App {
                 .withDevTools(dev)
                 .withSecurity(security(dev))
                 .withVisible(false), saved);
+        // The window appears at once with the shell's outline drawn by the operating system; window.ready (OnScreen.show) puts the
+        // page in its place. The skeleton is only made when the theme is known (see Skeleton.of).
+        options = options.withPlaceholder(Skeleton.of(saved.getScheme(), savedSidebarWidth(), SHOW_ANYWAY_AFTER));
         WebWindow window = app.createWindow(options);
+        if (window.isShowingPlaceholder()) {
+            OnScreen.announce(app); // the launcher hands over to the skeleton instead of waiting for the page
+        }
         showAnywayLater(app, window);
         // true from the moment a page may have been here before the one that loads
         AtomicBoolean reloaded = new AtomicBoolean(replacement);
@@ -342,6 +349,12 @@ public class App {
         boot.put("reloaded", reloaded);
         boot.put("ui", uiSettings());
         return "window.__QUERYEXE__ = " + GSON.toJson(boot) + ";";
+    }
+
+    /** The width of the sidebar the user last dragged it to, for the skeleton; {@code null} if never saved. */
+    private static Integer savedSidebarWidth() {
+        JsonElement width = uiSettings().get("treeWidth");
+        return width != null && width.isJsonPrimitive() && width.getAsJsonPrimitive().isNumber() ? width.getAsInt() : null;
     }
 
     private static JsonObject uiSettings() {
