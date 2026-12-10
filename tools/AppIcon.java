@@ -8,11 +8,8 @@ import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.Shape;
-import java.awt.geom.AffineTransform;
-import java.awt.geom.Arc2D;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.Line2D;
-import java.awt.geom.Path2D;
 import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
@@ -24,13 +21,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * The app icon: the database-with-a-bolt outline in white on a neutral grey tile, the same tile as the other apps of the family
- * (#555555, 48-unit master, corners of 6 units = 12.5 %). The grey has no tint and does not follow the accent: it stands out on both a
- * dark and a light taskbar, where darker greys vanish on a dark one.
+ * The app icon: a "Q" with a terminal-cursor tail (a ring and an underscore) in white on a neutral grey tile, the same tile as the other
+ * apps of the family (#555555, 48-unit master, corners of 6 units = 12.5 %). The grey has no tint and does not follow the accent: it
+ * stands out on both a dark and a light taskbar, where darker greys vanish on a dark one.
  * <p>
- * The outline is the 24-unit Lucide "database-zap" drawing, placed on the 48-unit tile at {@link #SCALE} so that it is as tall as the
- * letter of the sibling logos (75 % of the tile) and centred on it. {@code .github/assets/logo.svg} is the same master as an SVG.
- * At 16, 24 and 32 px the stroke is thickened so that it keeps at least {@link #MIN_STROKE_PX} device pixels.
+ * The glyph is drawn straight in the 48-unit tile space with a stroke of 4.6 units (never under {@link #MIN_STROKE_PX} device pixels).
+ * {@code .github/assets/logo.svg} is the large version as an SVG.
  */
 public final class AppIcon {
 
@@ -41,38 +37,17 @@ public final class AppIcon {
 
     /** Tile corner radius in master units (of 48). */
     static final double RADIUS = 6;
-    /** Glyph units to tile units. */
-    static final double SCALE = 1.6;
-    static final double SCALE_16 = 1.72;
-    static final double STROKE_16_PX = 1.25;
-    /** Stroke width in glyph units. */
-    static final double STROKE = 2.5;
-    /** The thinnest stroke drawn, in device pixels (small sizes). */
-    static final double MIN_STROKE_PX = 1.7;
-    /** Where the glyph's visible centre sits in its own 24-unit box (the outline is not symmetric inside it). */
-    static final double CENTRE_X = 12.5;
-    static final double CENTRE_Y = 11.9;
+    /** The stroke on the tile, in tile units (of 48). */
+    static final double STROKE_TILE = 4.6;
+    /** The thinnest stroke drawn, in device pixels, so the lines of the small sizes do not fade out. */
+    static final double MIN_STROKE_PX = 1.4;
 
-    private AppIcon() {
-    }
-
-    /** The outline in glyph units. */
+    /** The glyph in tile units: the ring of the Q, then its underscore tail. */
     static Shape[] outline() {
-        Path2D bolt = new Path2D.Double();
-        bolt.moveTo(21, 12);
-        bolt.lineTo(18, 17);
-        bolt.lineTo(22, 17);
-        bolt.lineTo(19, 22);
-        Shape middle = new Arc2D.Double(3, 9, 18, 6, 180, 106.74, Arc2D.OPEN); // middle ring, from (3, 12) to (14.59, 14.87)
-        Shape[] full = {
-                new Ellipse2D.Double(3, 2, 18, 6),                      // top of the can: centre (12, 5), radii 9 and 3
-                new Line2D.Double(3, 5, 3, 19),                         // left wall
-                new Arc2D.Double(3, 16, 18, 6, 180, 109.47, Arc2D.OPEN), // bottom curve, from the left wall to (15, 21.84)
-                new Line2D.Double(21, 5, 21, 8),                        // right wall, down to the bolt
-                bolt,
-                middle,
+        return new Shape[]{
+                new Ellipse2D.Double(22 - 12.5, 21 - 12.5, 25, 25),
+                new Line2D.Double(30, 39.5, 40, 39.5),
         };
-        return full;
     }
 
     static BufferedImage draw(int px) {
@@ -86,15 +61,10 @@ public final class AppIcon {
             g.setColor(new Color(TILE));
             g.fill(new RoundRectangle2D.Double(0, 0, px, px, radius * 2, radius * 2));
 
-            // at 16 px the glyph is drawn a little larger with a hairline stroke, so the three rings of the can stay apart
-            double scale = (px <= 16 ? SCALE_16 : SCALE) * unit;
-            double stroke = px <= 16 ? STROKE_16_PX / scale : Math.max(STROKE, MIN_STROKE_PX / scale);
+            double stroke = Math.max(STROKE_TILE, MIN_STROKE_PX * 48 / px);
             g.setColor(new Color(GLYPH));
             g.setStroke(new BasicStroke((float) stroke, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-            AffineTransform place = new AffineTransform();
-            place.translate(px / 2.0 - CENTRE_X * scale, px / 2.0 - CENTRE_Y * scale);
-            place.scale(scale, scale);
-            g.transform(place);
+            g.scale(unit, unit);
             for (Shape s : outline()) {
                 g.draw(s);
             }
