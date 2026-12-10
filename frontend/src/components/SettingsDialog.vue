@@ -383,7 +383,6 @@ kbd { min-width: 28px; height: 26px; padding: 0 9px; display: inline-grid; place
 /* about */
 .hero { display: flex; align-items: center; gap: 18px; padding: 18px 20px; border: 1px solid var(--accent); border-radius: var(--radius);
   background: var(--bg-raised); }
-.ab-logo { border-radius: 9px; }
 .ab-title { display: flex; align-items: center; gap: 10px; }
 .ab-name { font-size: 22px; font-weight: 800; }
 .ab-version { padding: 2px 9px; border-radius: var(--radius); background: var(--accent); color: var(--on-accent); font-size: 11px; font-weight: 700; }

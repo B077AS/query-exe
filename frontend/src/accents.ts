@@ -11,6 +11,7 @@ export interface Accent {
 }
 
 export const ACCENTS: Accent[] = [
+  { key: 'silver', name: 'Silver', light: '#555555', dark: '#c9ccd1', onLight: '#ffffff', onDark: '#16171a' }, // the colour of the logo; the default
   { key: 'blue', name: 'Blue', light: '#2a62d9', dark: '#3f7df2', onLight: '#ffffff', onDark: '#ffffff' },
   { key: 'teal', name: 'Teal', light: '#0b8575', dark: '#3cc2ad', onLight: '#ffffff', onDark: '#04201b' },
   { key: 'green', name: 'Green', light: '#2f7d3f', dark: '#6cc17e', onLight: '#ffffff', onDark: '#0a1f0e' },
