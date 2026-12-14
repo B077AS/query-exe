@@ -323,7 +323,7 @@ const nodes = computed<Node[]>(() => {
   const addConnection = (c: ConnectionInfo, depth: number): void => {
     const session = app.sessions[c.id];
     const id = 'cn:' + c.id;
-    out.push({ id, kind: 'connection', label: c.name, depth, connectionId: c.id, icon: session ? mdiDatabase : mdiDatabaseOutline, badge: engineBadge(c.type),
+    out.push({ id, kind: 'connection', label: c.name, depth, connectionId: c.id, icon: mdiDatabase, badge: engineBadge(c.type),
       hasChildren: !!session && prefs.treeMode === 'all', bold: !!session, dim: !session, open: expanded.has(id) });
     if (session && prefs.treeMode === 'all' && (q !== '' || expanded.has(id))) sessionNodes(session, depth + 1, q, out);
   };
@@ -589,7 +589,7 @@ function dragEnd(): void {
       <div v-if="focusSession && focusSession.loadingTree && !focusSession.tree" class="empty">Reading structure…</div>
       <div v-if="app.ready && app.connections.length === 0" class="empty">No connections yet.</div>
       <div :style="{ paddingTop: padTop + 'px', paddingBottom: padBottom + 'px' }">
-          <div v-for="n in shown" :key="n.id" class="node" :draggable="canDrag(n)" :class="[hint?.id === n.id ? 'drop-' + hint.pos : '', { dragging: !!drag && (n.kind === 'connection' || n.kind === 'folder') && n.kind === drag.kind && dragKey(n) === drag.key, sel: selected === n.id, dim: n.dim, bold: n.bold, live: n.kind === 'connection' && !n.dim, current: (n.kind === 'container' || n.kind === 'rdb') && n.bold }]" :style="{ paddingLeft: n.depth * 14 + 6 + 'px' }" role="treeitem"
+          <div v-for="n in shown" :key="n.id" class="node" :draggable="canDrag(n)" :class="[hint?.id === n.id ? 'drop-' + hint.pos : '', { dragging: !!drag && (n.kind === 'connection' || n.kind === 'folder') && n.kind === drag.kind && dragKey(n) === drag.key, sel: selected === n.id, dim: n.dim, bold: n.bold, live: n.kind === 'connection' && !n.dim, closed: n.kind === 'connection' && !!n.dim, current: (n.kind === 'container' || n.kind === 'rdb') && n.bold }]" :style="{ paddingLeft: n.depth * 14 + 6 + 'px' }" role="treeitem"
             :data-connection="n.kind === 'connection' ? n.connectionId : undefined" :title="n.kind === 'rkey' ? `${n.key!.name} (${n.key!.type})` : undefined" @click="click(n, true)" @dblclick="dbl(n)" @contextmenu="click(n); ctx = n"
             @dragstart="dragStart(n, $event)" @dragover="dragOver(n, $event)" @drop="drop(n, $event)" @dragend="dragEnd">
             <button class="chev" tabindex="-1" @click.stop="toggle(n)">
@@ -731,6 +731,7 @@ function dragEnd(): void {
    a closed one is faded */
 .node.live .ic { color: var(--text); }
 .node.dim .ic { opacity: 0.55; }
+.node.closed .ic { color: var(--text-3); opacity: 1; }
 .node.dim .badge { background: var(--bg-hover); color: var(--text-3); }
 .focus-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .node.bold .label { font-weight: 600; }
@@ -740,7 +741,7 @@ function dragEnd(): void {
 .ic { color: var(--text-2); }
 .swatch { width: 12px; height: 12px; border-radius: 2px; flex: none; }
 .swatch.none { border: 1px solid var(--text-3); }
-.node.sel .ic { color: var(--accent); }
+.node.sel:not(.closed) .ic { color: var(--accent); }
 .ic.key { color: var(--text); }
 /* the right padding keeps overflow:hidden from shaving the last glyph (sub-pixel text width, bold overhang) */
 .label { overflow: hidden; text-overflow: ellipsis; min-width: 0; padding-right: 2px; }
