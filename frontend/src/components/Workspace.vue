@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {
-  mdiCheck, mdiClose, mdiCogOutline, mdiContentSaveOutline, mdiDatabaseOutline, mdiFolderOpenOutline, mdiFileTreeOutline, mdiFormatAlignLeft, mdiLoading, mdiPowerPlugOutline, mdiPlay, mdiPlayOutline,
+  mdiCheck, mdiClose, mdiCogOutline, mdiContentSaveOutline, mdiFolderOpenOutline, mdiFileTreeOutline, mdiFormatAlignLeft, mdiLoading, mdiPowerPlugOutline, mdiPlay, mdiPlayOutline,
   mdiPlus, mdiStop, mdiUndo,
 } from '@mdi/js';
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui';
@@ -22,8 +22,13 @@ const width = ref(prefs.treeWidth);
 const current = computed(() => activeTab());
 const openSessions = computed(() => Object.values(app.sessions));
 const view = (): InstanceType<typeof QueryTabView> | undefined => (current.value ? views.value[current.value.id] : undefined);
-const sessionName = computed(() => (current.value ? infoOf(current.value.connectionId)?.name ?? '' : ''));
-const currentDb = computed(() => (current.value ? app.sessions[current.value.connectionId]?.current ?? '' : ''));
+/** Where the tab in front runs, for the status line. */
+const where = computed(() => {
+  const info = current.value ? infoOf(current.value.connectionId) : undefined;
+  if (!info) return null;
+  const session = app.sessions[info.id];
+  return { name: info.name, engine: info.type, open: !!session, database: session?.current ?? '' };
+});
 /** The connection of the tab in front when it is not open (a restored tab, or after a disconnect). */
 const redis = computed(() => !!current.value && infoOf(current.value.connectionId)?.type === 'Redis');
 const closed = computed(() => {
@@ -96,12 +101,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 
     <section class="main">
       <div class="tools">
-        <button class="btn" :disabled="!current || current.running" @click="view()?.runAll()">
+        <button class="btn" :disabled="!current || current.running" title="Run (Ctrl+Enter)" @click="view()?.runAll()">
           <Icon :path="current?.running ? mdiLoading : mdiPlay" class="play" :class="{ spin: current?.running }" />Run <span class="kbd">Ctrl ↵</span>
         </button>
-        <button class="btn" :disabled="!current || current.running" @click="view()?.runStatement()"><Icon :path="mdiPlayOutline" class="play" />Run statement <span class="kbd">Ctrl ⇧ ↵</span></button>
-        <button v-if="!redis" class="btn" :disabled="!current || current.running" title="Show how the statement would run" @click="view()?.explain()"><Icon :path="mdiFileTreeOutline" />Explain</button>
-        <button class="btn" :disabled="!current || !current.running" @click="current && cancelTab(current)"><Icon :path="mdiStop" />Stop</button>
+        <button class="btn more" :disabled="!current || current.running" title="Run statement (Ctrl+Shift+Enter)" @click="view()?.runStatement()"><Icon :path="mdiPlayOutline" class="play" /><span class="lbl">Run statement</span> <span class="kbd">Ctrl ⇧ ↵</span></button>
+        <button class="btn more" :disabled="!current || !current.running" title="Stop" @click="current && cancelTab(current)"><Icon :path="mdiStop" /><span class="lbl">Stop</span></button>
         <i v-if="!redis" class="vsep" />
         <Seg v-if="!redis" :model-value="current?.tx.manual ? 'manual' : 'auto'" :disabled="!current || current.running" :options="[{ value: 'auto', label: 'Auto-commit' }, { value: 'manual', label: 'Manual' }]"
           @update:model-value="current && setTxMode(current, $event === 'manual')" />
@@ -116,10 +120,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
         <button v-if="closed" class="btn" :disabled="app.connecting[closed.id]" :title="`Connect to ${closed.name}`" @click="connect(closed)">
           <Icon :path="app.connecting[closed.id] ? mdiLoading : mdiPowerPlugOutline" :class="{ spin: app.connecting[closed.id] }" />Connect
         </button>
-        <span v-if="current" class="pill" title="Connection and database in use"><Icon :path="mdiDatabaseOutline" :size="13" />{{ sessionName }}<template v-if="currentDb"><i class="vsep" />{{ currentDb }}</template></span>
+        <i v-if="closed" class="vsep" />
         <button class="ib" title="Open file (Ctrl+O)" :disabled="!current" @click="view()?.openFile()"><Icon :path="mdiFolderOpenOutline" /></button>
         <button class="ib" title="Save (Ctrl+S)" :disabled="!current" @click="view()?.save()"><Icon :path="mdiContentSaveOutline" /></button>
+        <i v-if="!redis" class="vsep" />
         <button v-if="!redis" class="ib" title="Format SQL (Ctrl+Shift+F)" :disabled="!current" @click="view()?.format()"><Icon :path="mdiFormatAlignLeft" /></button>
+        <button v-if="!redis" class="ib" title="Explain: show how the statement would run" :disabled="!current || current.running" @click="view()?.explain()"><Icon :path="mdiFileTreeOutline" /></button>
+        <i class="vsep" />
         <button class="ib" title="Settings (Ctrl+,)" @click="dialogs.settings = true"><Icon :path="mdiCogOutline" /></button>
       </div>
 
@@ -152,16 +159,40 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
         <QueryTabView v-for="tab in app.tabs" v-show="tab.id === app.activeTab" :key="tab.id" :ref="(el) => { if (el) views[tab.id] = el as InstanceType<typeof QueryTabView>; }" :tab="tab" />
         <Toasts />
       </div>
+
+      <footer v-if="current && where" class="status" :style="tabConnections[current.id]?.style">
+        <i class="dot" :class="{ off: !where.open }" />
+        <span class="name">{{ where.name }}</span>
+        <template v-if="!where.open"><i class="vsep" /><span>Not connected</span></template>
+        <template v-else-if="where.database"><i class="vsep" /><span class="name">{{ where.database }}</span></template>
+        <i class="vsep" /><span>{{ where.engine }}</span>
+      </footer>
     </section>
   </div>
 </template>
 
 <style scoped>
 .ws { display: flex; height: 100%; min-height: 0; }
+.status { display: flex; align-items: center; justify-content: flex-end; height: 22px; padding: 0 10px; flex: none; background: var(--bg-side); border-top: 1px solid var(--border); font-size: 11.5px; color: var(--text-2); white-space: nowrap; }
+.status .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.status .vsep { height: 11px; }
+.dot { width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: var(--conn, var(--accent)); flex: none; }
+.dot.off { background: transparent; border: 1.5px solid var(--text-3); }
 .side { flex: none; background: var(--bg-side); display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.tools { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--border); background: var(--bg); flex: none; }
+/* nothing is squeezed: the bar's own width (not the window's) decides what gets shorter, as the tree beside it can be dragged wide */
+.tools { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--border); background: var(--bg); flex: none; container-type: inline-size; }
+.tools > * { flex: none; }
+.tools > .sp { flex: 1; }
 .tools .play { color: var(--ok); }
+.tools .vsep { height: 16px; margin: 0 2px; }
+@container (max-width: 940px) {
+  .tools .kbd { display: none; }
+}
+@container (max-width: 780px) {
+  .tools .btn.more { width: 28px; padding: 0; }
+  .tools .btn.more .lbl { display: none; }
+}
 .tabs { display: flex; align-items: stretch; background: var(--bg-side); border-bottom: 1px solid var(--border); height: 34px; overflow-x: auto; overflow-y: hidden; flex: none; }
 .tab { display: flex; align-items: center; gap: 8px; padding: 0 8px 0 12px; border-right: 1px solid var(--border); color: var(--text-2); position: relative; flex: none; max-width: 360px; --conn: var(--accent); }
 .tab:hover { color: var(--text); }

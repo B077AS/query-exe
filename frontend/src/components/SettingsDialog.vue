@@ -36,9 +36,9 @@ const onSwatch = (key: string): string => {
 };
 const syntax = computed({ get: () => prefs.syntax, set: (v: typeof prefs.syntax) => savePref('syntax', v) });
 const syntaxHint = computed(() => ({
-  auto: 'Classic in light, IntelliJ in dark',
+  auto: 'Classic in light, Vivid in dark',
   classic: 'Accent-coloured keywords, in both themes',
-  intellij: 'Blue keywords in light, orange in dark',
+  vivid: 'Blue keywords in light, orange in dark',
 })[prefs.syntax]);
 const accentName = computed(() => ACCENTS.find((a) => a.key === theme.accent)?.name ?? '');
 
@@ -194,9 +194,9 @@ const links = [
         <!-- ================= editor ================= -->
         <template v-else-if="section === 'editor'">
           <div class="label">Code colours <i class="vsep" /><span class="hint">{{ syntaxHint }}</span></div>
-          <Seg v-model="syntax" style="align-self: flex-start; margin-bottom: 14px" :options="[{ value: 'auto', label: 'Match theme' }, { value: 'classic', label: 'Classic' }, { value: 'intellij', label: 'IntelliJ' }]" />
+          <Seg v-model="syntax" :options="[{ value: 'auto', label: 'Match theme' }, { value: 'classic', label: 'Classic' }, { value: 'vivid', label: 'Vivid' }]" />
 
-          <div class="label">Font size <i class="vsep" /><span class="hint">{{ prefs.editorFontSize }} px</span></div>
+          <div class="label" style="margin-top: 22px">Font size <i class="vsep" /><span class="hint">{{ prefs.editorFontSize }} px</span></div>
           <div class="slider">
             <span class="mono">{{ sizeMin }}</span>
             <input type="range" :min="sizeMin" :max="sizeMax" step="1" :value="prefs.editorFontSize" @input="savePref('editorFontSize', +($event.target as HTMLInputElement).value)" />
@@ -308,6 +308,7 @@ const links = [
 .settings { display: grid; grid-template-columns: 210px 1fr; height: 540px; min-height: 0; }
 .page { padding: 22px 28px; overflow: auto; min-width: 0; }
 h3 { font-size: 18px; font-weight: 600; margin-bottom: 18px; }
+.page > .label { margin-bottom: 8px; }
 .label .hint { font-weight: 400; }
 
 /* theme cards */
