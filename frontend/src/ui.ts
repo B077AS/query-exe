@@ -96,8 +96,9 @@ export const prefs = reactive({
   tabStrip: saved.tabStrip !== false,
   /** 'all': every connection is a root of the tree. 'focus': one connection at a time fills the tree, with a way back. */
   treeMode: (saved.treeMode === 'focus' ? 'focus' : 'all') as 'all' | 'focus',
-  /** The code colours: 'auto' follows the theme (classic in light, IntelliJ in dark), or one palette in both. */
-  syntax: (saved.syntax === 'classic' || saved.syntax === 'intellij' ? saved.syntax : 'auto') as 'auto' | 'classic' | 'intellij',
+  /** The code colours: 'auto' follows the theme (classic in light, vivid in dark), or one palette in both. */
+  // 'intellij' is what the vivid palette was saved as before its rename
+  syntax: (saved.syntax === 'intellij' ? 'vivid' : saved.syntax === 'classic' || saved.syntax === 'vivid' ? saved.syntax : 'auto') as 'auto' | 'classic' | 'vivid',
 });
 
 // tokens.css picks the palette from data-syntax; without it the colours follow the theme
