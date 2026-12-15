@@ -3,7 +3,7 @@ import {
   mdiChevronDown, mdiChevronRight, mdiScriptTextOutline, mdiCollapseAllOutline, mdiContentCopy, mdiDatabase, mdiDatabaseOutline, mdiDatabasePlusOutline,
   mdiDeleteOutline, mdiFlashOutline, mdiFolderOutline, mdiFolderPlusOutline, mdiFormatListNumbered, mdiInformationOutline, mdiKeyVariant, mdiLanConnect,
   mdiLanDisconnect, mdiLinkVariant, mdiMagnify, mdiPencilOutline, mdiPin, mdiPinOutline, mdiPlay, mdiPlus, mdiRefresh, mdiSortAscending, mdiTable, mdiTableSearch, mdiFilePlusOutline,
-  mdiTableColumn, mdiSortAlphabeticalAscending, mdiPound, mdiFormatText, mdiCircleMultipleOutline, mdiSortNumericDescending, mdiTimelineClockOutline, mdiCodeBraces, mdiTimerOutline, mdiViewAgendaOutline, mdiPaletteOutline, mdiTableMultiple, mdiTablePlus, mdiEyeOutline, mdiClose, mdiArrowLeft, mdiServerNetwork, mdiFolderOpenOutline, mdiGraphOutline, mdiChartLine, mdiDiceMultipleOutline,
+  mdiTableColumn, mdiSortAlphabeticalAscending, mdiPound, mdiFormatText, mdiCircleMultipleOutline, mdiSortNumericDescending, mdiTimelineClockOutline, mdiCodeBraces, mdiTimerOutline, mdiViewAgendaOutline, mdiPaletteOutline, mdiTableMultiple, mdiTablePlus, mdiEyeOutline, mdiClose, mdiArrowLeft, mdiServerNetwork, mdiFolderOpenOutline, mdiGraphOutline, mdiChartLine, mdiDiceMultipleOutline, mdiFilterVariant,
 } from '@mdi/js';
 import {
   ContextMenuContent, ContextMenuItem, ContextMenuPortal, ContextMenuRoot, ContextMenuSeparator, ContextMenuSub, ContextMenuSubContent, ContextMenuSubTrigger,
@@ -11,7 +11,7 @@ import {
 } from 'reka-ui';
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch, watchEffect } from 'vue';
 import { api, type ConnectionInfo, type RedisKey } from '../api';
-import { dbName, deleteKey, expireKey, keyFilter, loadKeys, openKey, renameKey, searchKeys, ttlText } from '../redis/keys';
+import { dbName, deleteKey, expireKey, keyFilters, loadKeys, openKey, renameKey, searchKeys, ttlText } from '../redis/keys';
 import {
   compareConnections, dropConnection, dropFolder, duplicateConnection, folderNames, hasCustomOrder, moveConnection, moveToNewFolder, newFolder, removeConnection,
   removeFolder, renameFolder, resetOrder, setFolderColor, toggleFolder, togglePin, type DropPos,
@@ -23,6 +23,7 @@ import {
 } from '../store';
 import { confirm, engineBadge, fail, prefs, toast } from '../ui';
 import Icon from './Icon.vue';
+import TreeFilterDialog from './TreeFilterDialog.vue';
 
 type Kind = 'rdb' | 'rfolder' | 'rkey' | 'rmore' | 'rnote' | 'folder' | 'connection' | 'database' | 'container' | 'tables' | 'table' | 'view' | 'column' | 'group' | 'object' | 'partition';
 interface Node {
@@ -53,16 +54,25 @@ const tint = (key: string | undefined): string | undefined => {
   return accent ? (scheme.value === 'dark' ? accent.dark : accent.light) : undefined;
 };
 
-/** What the box holds; `applied` follows it a moment after the typing stops, so a long list is not rebuilt on every key. */
+/** What the box holds, and the terms of the dialog beside it: the tree shows what matches any of them. */
 const filter = ref('');
-const applied = ref('');
+const terms = ref<string[]>([]);
+const termsOpen = ref(false);
+/** The terms in use. They follow the typing a moment after it stops, so a long list is not rebuilt on every key. */
+const applied = ref<string[]>([]);
 let filterTimer: ReturnType<typeof setTimeout> | undefined;
-watch(filter, (v) => {
+function applyFilter(): void {
   clearTimeout(filterTimer);
-  if (v.trim() === '') applied.value = '';
-  else filterTimer = setTimeout(() => (applied.value = v), 150);
+  applied.value = [filter.value, ...terms.value].map((s) => s.trim()).filter((s) => s !== '');
+}
+watch([filter, terms], () => {
+  clearTimeout(filterTimer);
+  if ([filter.value, ...terms.value].every((s) => s.trim() === '')) applyFilter();
+  else filterTimer = setTimeout(applyFilter, 150);
 });
 onBeforeUnmount(() => clearTimeout(filterTimer));
+/** Whether a lower-cased text contains any of the terms. */
+const hit = (s: string, q: string[]): boolean => q.some((t) => s.includes(t));
 
 /** Lower-cased names, worked out once per table instead of once per keystroke (a refresh brings new objects, so nothing goes stale). */
 const lowerName = new WeakMap<object, string>();
@@ -153,21 +163,21 @@ function branches(keys: RedisKey[]): Branch {
 
 const byText = new Intl.Collator(undefined, { numeric: true }).compare;
 
-function redisNodes(session: Session, depth: number, q: string, out: Node[]): void {
+function redisNodes(session: Session, depth: number, q: string[], out: Node[]): void {
   const tree = session.redis;
   if (!tree) return;
   const cid = session.connectionId;
-  const matches = keyFilter(q);
+  const matches = keyFilters(q);
   for (const db of tree.databases) {
     const id = `r:${cid}:${db.index}`;
     const current = session.current === dbName(db.index);
     const state = tree.loaded[db.index];
     if (db.keys === 0 && !current && !showEmpty.has(cid)) continue;
-    const found = q === '' ? state?.keys ?? [] : (state?.keys ?? []).filter((k) => matches(k.name));
-    if (q !== '' && found.length === 0) continue;
+    const found = q.length === 0 ? state?.keys ?? [] : (state?.keys ?? []).filter((k) => matches(k.name));
+    if (q.length > 0 && found.length === 0) continue;
     out.push({ id, kind: 'rdb', label: dbName(db.index), depth, connectionId: cid, container: dbName(db.index), database: db.index, icon: mdiDatabaseOutline,
       hasChildren: db.keys > 0, bold: current, meta: db.keys.toLocaleString() });
-    if (q === '' && !expanded.has(id)) continue;
+    if (q.length === 0 && !expanded.has(id)) continue;
     const more = !!state && state.cursor !== '0';
     const add = (branch: Branch, path: string, d: number): void => {
       for (const [name, child] of [...branch.folders].sort((a, b) => byText(a[0], b[0]))) {
@@ -175,7 +185,7 @@ function redisNodes(session: Session, depth: number, q: string, out: Node[]): vo
         // a count is only exact once the whole database has been read
         out.push({ id: folder, kind: 'rfolder', label: name, depth: d, connectionId: cid, database: db.index, icon: mdiFolderOutline, hasChildren: true,
           meta: child.count.toLocaleString() + (more ? '+' : '') });
-        if (q !== '' || expanded.has(folder)) add(child, `${path}${name}:`, d + 1);
+        if (q.length > 0 || expanded.has(folder)) add(child, `${path}${name}:`, d + 1);
       }
       for (const { label, key } of branch.keys.sort((a, b) => byText(a.label, b.label))) {
         out.push({ id: `${id}=${key.arg}`, kind: 'rkey', label, depth: d, connectionId: cid, database: db.index, key,
@@ -187,24 +197,45 @@ function redisNodes(session: Session, depth: number, q: string, out: Node[]): vo
       out.push({ id: `${id}:#${kind}`, kind, label, depth: depth + 1, connectionId: cid, database: db.index, icon: kind === 'rmore' ? mdiPlus : mdiMagnify, hasChildren: false, dim: true });
     };
     if (state?.loading) note('rnote', 'Reading keys…');
-    else if (q === '' && more) note('rmore', `Load more (${state.keys.length.toLocaleString()} of ${state.total.toLocaleString()})`);
-    else if (q !== '' && state?.partialSearch) note('rnote', 'More matches exist: narrow the search');
+    else if (q.length === 0 && more) note('rmore', `Load more (${state.keys.length.toLocaleString()} of ${state.total.toLocaleString()})`);
+    else if (q.length > 0 && state?.partialSearch) note('rnote', 'More matches exist: narrow the search');
   }
   const empty = tree.databases.filter((d) => d.keys === 0 && session.current !== dbName(d.index)).length;
-  if (q === '' && empty > 0 && !showEmpty.has(cid)) {
+  if (q.length === 0 && empty > 0 && !showEmpty.has(cid)) {
     out.push({ id: `r:${cid}:#empty`, kind: 'rnote', label: `${empty} empty database${empty === 1 ? '' : 's'}`, depth, connectionId: cid, icon: mdiDatabaseOutline, hasChildren: false, dim: true });
   }
 }
 
-/** Enter in the filter box also asks the servers, in the Redis databases that are open in the tree. */
+/** Enter in the filter box, or applying the dialog's terms, also asks the servers, in the Redis databases that are open in the tree. */
 function searchServers(): void {
-  const q = filter.value.trim();
-  applied.value = filter.value;
+  applyFilter();
   for (const session of Object.values(app.sessions)) {
     for (const db of session.redis?.databases ?? []) {
-      if (expanded.has(`r:${session.connectionId}:${db.index}`)) void searchKeys(session, db.index, q);
+      if (expanded.has(`r:${session.connectionId}:${db.index}`)) void searchKeys(session, db.index, applied.value);
     }
   }
+}
+
+function applyTerms(next: string[]): void {
+  terms.value = next;
+  termsOpen.value = false;
+  searchServers();
+}
+
+/** How many connections, schemas, tables, views and Redis keys the filter would find with one term (a table counts once, by name or by column). */
+function countMatches(term: string): number {
+  const q = [term.toLowerCase()];
+  const keyMatches = keyFilters(q);
+  let n = app.connections.filter((c) => [c.name, c.type, c.target].some((v) => hit((v ?? '').toLowerCase(), q))).length;
+  for (const session of Object.values(app.sessions)) {
+    for (const c of session.tree?.containers ?? []) {
+      if (hit(c.name.toLowerCase(), q)) n++;
+      n += c.tables.filter((t) => hit(nameOf(t), q) || hit(columnsOf(t), q)).length;
+      for (const g of c.groups) if (VIEW_GROUPS.has(g.title)) n += g.items.filter((item) => hit(item.toLowerCase(), q)).length;
+    }
+    for (const db of Object.values(session.redis?.loaded ?? {})) n += db.keys.filter((k) => keyMatches(k.name)).length;
+  }
+  return n;
 }
 
 const groupIcon: Record<string, string> = { Views: mdiEyeOutline, 'Materialized views': mdiEyeOutline, Sequences: mdiFormatListNumbered, Synonyms: mdiLinkVariant, Triggers: mdiFlashOutline, Indexes: mdiSortAscending };
@@ -212,17 +243,17 @@ const groupIcon: Record<string, string> = { Views: mdiEyeOutline, 'Materialized 
 const VIEW_GROUPS = new Set(['Views', 'Materialized views']);
 const label = (type: string): string => (type === 'SQLServer' ? 'SQL Server' : type);
 
-function sessionNodes(session: Session, depth: number, q: string, out: Node[]): void {
+function sessionNodes(session: Session, depth: number, q: string[], out: Node[]): void {
   const tree = session.tree;
   const cid = session.connectionId;
   if (session.redis) return redisNodes(session, depth, q, out);
   if (!tree) return;
-  const open = (id: string): boolean => q !== '' || expanded.has(id);
+  const open = (id: string): boolean => q.length > 0 || expanded.has(id);
   const parents = [...new Set(tree.containers.map((c) => c.parent).filter((p): p is string => !!p))];
 
   const addContainer = (c: (typeof tree.containers)[number], d: number): void => {
-    const tables = q === '' ? c.tables : c.tables.filter((t) => nameOf(t).includes(q) || columnsOf(t).includes(q));
-    if (q !== '' && tables.length === 0 && !c.name.toLowerCase().includes(q)) return;
+    const tables = q.length === 0 ? c.tables : c.tables.filter((t) => hit(nameOf(t), q) || hit(columnsOf(t), q));
+    if (q.length > 0 && tables.length === 0 && !hit(c.name.toLowerCase(), q)) return;
     const sc = scope(c);
     const cid2 = `c:${cid}:${sc}`;
     out.push({ id: cid2, kind: 'container', label: c.name, depth: d, connectionId: cid, container: c.name, icon: c.kind === 'schema' ? mdiFolderOutline : mdiDatabaseOutline,
@@ -235,7 +266,7 @@ function sessionNodes(session: Session, depth: number, q: string, out: Node[]): 
         const id = `tb:${cid}:${sc}:${t.name}`;
         out.push({ id, kind: 'table', label: t.name, depth: d + 2, connectionId: cid, container: c.name, table: t.name, icon: mdiTable,
           hasChildren: t.columns.length > 0 || t.partitions.length > 0 });
-        const columnMatch = q !== '' && columnsOf(t).includes(q) && !nameOf(t).includes(q);
+        const columnMatch = q.length > 0 && hit(columnsOf(t), q) && !hit(nameOf(t), q);
         if (!(expanded.has(id) || columnMatch)) continue;
         const columnNodes = (depth: number): void => {
           for (const col of t.columns) {
@@ -274,9 +305,9 @@ function sessionNodes(session: Session, depth: number, q: string, out: Node[]): 
     for (const g of c.groups) {
       // a view is found by name while filtering; the other object groups (indexes, triggers...) are not searched
       const isView = VIEW_GROUPS.has(g.title);
-      if (q !== '' && !isView) continue;
-      const items = q === '' ? g.items : g.items.filter((item) => item.toLowerCase().includes(q));
-      if (q !== '' && items.length === 0) continue;
+      if (q.length > 0 && !isView) continue;
+      const items = q.length === 0 ? g.items : g.items.filter((item) => hit(item.toLowerCase(), q));
+      if (q.length > 0 && items.length === 0) continue;
       const gid = `g:${cid}:${sc}:${g.title}`;
       // like the Tables folder, but it starts closed: views are rarely what one is looking for
       out.push({ id: gid, kind: 'group', label: g.title, depth: d + 1, connectionId: cid, container: c.name, icon: groupIcon[g.title] ?? mdiFolderOutline, hasChildren: items.length > 0, meta: String(items.length) });
@@ -304,20 +335,20 @@ function sessionNodes(session: Session, depth: number, q: string, out: Node[]): 
 const focusSession = computed(() => (prefs.treeMode === 'focus' && app.focused ? app.sessions[app.focused] ?? null : null));
 
 const nodes = computed<Node[]>(() => {
-  const q = applied.value.trim().toLowerCase();
+  const q = applied.value.map((s) => s.toLowerCase());
   const out: Node[] = [];
   if (focusSession.value) {
     sessionNodes(focusSession.value, 0, q, out);
     return out;
   }
   const matches = (c: ConnectionInfo): boolean => {
-    if (q === '') return true;
-    if ([c.name, c.type, c.target].some((v) => (v ?? '').toLowerCase().includes(q))) return true;
+    if (q.length === 0) return true;
+    if ([c.name, c.type, c.target].some((v) => hit((v ?? '').toLowerCase(), q))) return true;
     const loaded = app.sessions[c.id]?.redis?.loaded;
-    const keyMatches = keyFilter(q);
+    const keyMatches = keyFilters(q);
     if (loaded && Object.values(loaded).some((s) => s.keys.some((k) => keyMatches(k.name)))) return true;
     const tree = app.sessions[c.id]?.tree;
-    return !!tree?.containers.some((k) => k.name.toLowerCase().includes(q) || k.tables.some((t) => nameOf(t).includes(q) || columnsOf(t).includes(q)));
+    return !!tree?.containers.some((k) => hit(k.name.toLowerCase(), q) || k.tables.some((t) => hit(nameOf(t), q) || hit(columnsOf(t), q)));
   };
 
   const addConnection = (c: ConnectionInfo, depth: number): void => {
@@ -325,15 +356,15 @@ const nodes = computed<Node[]>(() => {
     const id = 'cn:' + c.id;
     out.push({ id, kind: 'connection', label: c.name, depth, connectionId: c.id, icon: mdiDatabase, badge: engineBadge(c.type),
       hasChildren: !!session && prefs.treeMode === 'all', bold: !!session, dim: !session, open: expanded.has(id) });
-    if (session && prefs.treeMode === 'all' && (q !== '' || expanded.has(id))) sessionNodes(session, depth + 1, q, out);
+    if (session && prefs.treeMode === 'all' && (q.length > 0 || expanded.has(id))) sessionNodes(session, depth + 1, q, out);
   };
 
   const visible = app.connections.filter(matches);
   [...visible].filter((c) => !c.folder).sort(compareConnections).forEach((c) => addConnection(c, 0));
   for (const name of folderNames()) {
     const items = visible.filter((c) => c.folder === name).sort(compareConnections);
-    if (items.length === 0 && q !== '') continue;
-    const open = q !== '' || !app.collapsedFolders.includes(name);
+    if (items.length === 0 && q.length > 0) continue;
+    const open = q.length > 0 || !app.collapsedFolders.includes(name);
     out.push({ id: 'f:' + name, kind: 'folder', label: name, depth: 0, icon: mdiFolderOutline, hasChildren: items.length > 0, meta: String(items.length), open, color: tint(app.folderColors[name]) });
     if (open) items.forEach((c) => addConnection(c, 1));
   }
@@ -367,7 +398,7 @@ const padBottom = computed(() => (nodes.value.length - range.value.end) * ROW);
 /** The row the context menu was opened on: one menu serves the whole tree. */
 const ctx = ref<Node | null>(null);
 
-const isOpen = (n: Node): boolean => (n.kind === 'folder' || n.kind === 'connection' ? !!n.open || applied.value !== '' : expanded.has(n.id) || applied.value !== '');
+const isOpen = (n: Node): boolean => (n.kind === 'folder' || n.kind === 'connection' ? !!n.open || applied.value.length > 0 : expanded.has(n.id) || applied.value.length > 0);
 
 function toggle(n: Node): void {
   if (!n.hasChildren) return;
@@ -480,6 +511,7 @@ function collapseAll(): void {
     if (!app.collapsedFolders.includes(f)) toggleFolder(f);
   }
   filter.value = '';
+  terms.value = [];
 }
 
 const working = computed(() => currentSession());
@@ -488,7 +520,7 @@ const working = computed(() => currentSession());
 const drag = ref<{ kind: 'connection' | 'folder'; key: string } | null>(null);
 const hint = ref<{ id: string; pos: DropPos } | null>(null);
 
-const canDrag = (n: Node): boolean => (n.kind === 'connection' || n.kind === 'folder') && applied.value.trim() === '' && !focusSession.value;
+const canDrag = (n: Node): boolean => (n.kind === 'connection' || n.kind === 'folder') && applied.value.length === 0 && !focusSession.value;
 const dragKey = (n: Node): string => (n.kind === 'folder' ? n.label : n.connectionId!);
 
 function dragStart(n: Node, e: DragEvent): void {
@@ -581,7 +613,11 @@ function dragEnd(): void {
       <button class="ib" title="Collapse all" @click="collapseAll"><Icon :path="mdiCollapseAllOutline" /></button>
       <button class="ib" :title="'Active connections (' + Object.keys(app.sessions).length + ')'" @click="dialogs.activeConnections = true"><Icon :path="mdiServerNetwork" /></button>
     </div>
-    <label class="search"><Icon :path="mdiMagnify" /><input v-model="filter" placeholder="Filter connections and objects" :title="Object.values(app.sessions).some((s) => s.redis) ? 'Press Enter to search Redis keys on the server too' : undefined" @keydown.enter="searchServers" /><button v-if="filter" class="ib sm" @click="filter = ''"><Icon :path="mdiClose" /></button></label>
+    <div class="filter-bar">
+      <label class="search"><Icon :path="mdiMagnify" /><input v-model="filter" placeholder="Filter connections and objects" :title="Object.values(app.sessions).some((s) => s.redis) ? 'Press Enter to search Redis keys on the server too' : undefined" @keydown.enter="searchServers" /><button v-if="filter" class="ib sm" @click="filter = ''"><Icon :path="mdiClose" /></button></label>
+      <button class="ib" :class="{ active: terms.length > 0 }" title="Filter by several terms" @click="termsOpen = true"><Icon :path="mdiFilterVariant" /></button>
+    </div>
+    <TreeFilterDialog v-if="termsOpen" :terms="terms" :count="countMatches" @apply="applyTerms" @close="termsOpen = false" />
 
     <ContextMenuRoot>
       <ContextMenuTrigger as-child>
@@ -712,7 +748,10 @@ function dragEnd(): void {
 .tree-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .sh { display: flex; align-items: center; gap: 2px; padding: 8px 6px 6px 12px; }
 .sh .t { font-weight: 600; flex: 1; }
-.search { margin: 0 8px 8px; display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 4px 0 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-raised); color: var(--text-3); }
+.filter-bar { display: flex; gap: 4px; margin: 0 8px 8px; }
+/* stays lit under the mouse */
+.filter-bar .ib.active:hover { background: var(--accent-tint-strong); color: var(--accent); }
+.search { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 4px 0 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-raised); color: var(--text-3); }
 .search:focus-within { border-color: var(--accent); }
 .search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font-size: 12.5px; }
 .tree { flex: 1; overflow: auto; padding: 0 6px 8px; }
