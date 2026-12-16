@@ -19,11 +19,11 @@ public class SqlServerMonitor implements ServerMonitor {
 
     private static final MonitorSpec SPEC = new MonitorSpec(
             List.of(
-                    chart("connections", "Sessions", ""),
-                    chart("batches", "Batches", "/s"),
-                    chart("transactions", "Transactions", "/s"),
-                    chart("locks", "Lock waits and deadlocks", "/s"),
-                    chart("memory", "Page life expectancy", "s")),
+                    chart("connections", "Sessions", "", "Connections"),
+                    chart("batches", "Batches", "/s", "Workload"),
+                    chart("transactions", "Transactions", "/s", "Workload"),
+                    chart("locks", "Lock waits and deadlocks", "/s", "Workload"),
+                    chart("memory", "Page life expectancy", "s", "Memory and disk")),
             List.of(
                     gauge("sessions", "Sessions", "connections", true),
                     gauge("running", "Running", "connections", true),

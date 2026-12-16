@@ -20,6 +20,8 @@ public class MonitorSpec {
         private String title;
         /** How values are shown: "" (a count), "/s", "B/s" or "s". */
         private String unit;
+        /** The section of the overview it is shown in ("Connections", "Workload", "Memory and disk"). */
+        private String group;
     }
 
     public enum Kind {
@@ -42,24 +44,26 @@ public class MonitorSpec {
         private boolean headline;
         /** Unit of the number when it is not drawn on a chart. */
         private String unit;
+        /** The section its number belongs to when it is not drawn on a chart; otherwise the chart's section is used. */
+        private String group;
     }
 
     // ---- small builders so the engines read as tables ----
 
-    public static Chart chart(String id, String title, String unit) {
-        return new Chart(id, title, unit);
+    public static Chart chart(String id, String title, String unit, String group) {
+        return new Chart(id, title, unit, group);
     }
 
     public static Metric gauge(String key, String label, String chart, boolean headline) {
-        return new Metric(key, label, chart, Kind.GAUGE, headline, "");
+        return new Metric(key, label, chart, Kind.GAUGE, headline, "", null);
     }
 
     public static Metric rate(String key, String label, String chart) {
-        return new Metric(key, label, chart, Kind.RATE, false, "");
+        return new Metric(key, label, chart, Kind.RATE, false, "", null);
     }
 
     /** A number with no chart (a limit, a total since start). */
-    public static Metric note(String key, String label, String unit) {
-        return new Metric(key, label, null, Kind.GAUGE, true, unit);
+    public static Metric note(String key, String label, String unit, String group) {
+        return new Metric(key, label, null, Kind.GAUGE, true, unit, group);
     }
 }

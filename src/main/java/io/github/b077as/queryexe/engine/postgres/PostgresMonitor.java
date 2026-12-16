@@ -20,18 +20,18 @@ public class PostgresMonitor implements ServerMonitor {
 
     private static final MonitorSpec SPEC = new MonitorSpec(
             List.of(
-                    chart("connections", "Connections", ""),
-                    chart("transactions", "Transactions", "/s"),
-                    chart("read", "Rows read", "/s"),
-                    chart("written", "Rows written", "/s"),
-                    chart("cache", "Buffer reads", "/s")),
+                    chart("connections", "Connections", "", "Connections"),
+                    chart("transactions", "Transactions", "/s", "Workload"),
+                    chart("read", "Rows read", "/s", "Workload"),
+                    chart("written", "Rows written", "/s", "Workload"),
+                    chart("cache", "Buffer reads", "/s", "Memory and disk")),
             List.of(
                     gauge("total", "Total", "connections", true),
                     gauge("active", "Active", "connections", true),
                     gauge("idle_tx", "Idle in transaction", "connections", true),
                     gauge("waiting", "Waiting for a lock", "connections", true),
-                    note("max_connections", "Max connections", ""),
-                    note("deadlocks", "Deadlocks since reset", ""),
+                    note("max_connections", "Max connections", "", "Connections"),
+                    note("deadlocks", "Deadlocks since reset", "", "Workload"),
                     rate("xact_commit", "Commits", "transactions"),
                     rate("xact_rollback", "Rollbacks", "transactions"),
                     rate("tup_returned", "Scanned", "read"),

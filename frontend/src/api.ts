@@ -297,6 +297,8 @@ export interface MonitorChartDef {
   title: string;
   /** "" (a count), "/s", "B/s" or "s". */
   unit: string;
+  /** The section of the overview it is shown in. */
+  group?: string | null;
 }
 
 export interface MonitorMetric {
@@ -307,6 +309,8 @@ export interface MonitorMetric {
   kind: 'GAUGE' | 'RATE';
   headline: boolean;
   unit: string;
+  /** The section its number belongs to when it is not on a chart. */
+  group?: string | null;
 }
 
 export interface MonitorOpen {
