@@ -170,7 +170,7 @@ export async function connect(info: ConnectionInfo, password?: string, remember?
       return false;
     }
     dialogs.password = null;
-    openSession(info);
+    await openSession(info); // in the one-connection mode this waits for the tree, so the row says "connecting…" meanwhile
     return true;
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
@@ -183,7 +183,7 @@ export async function connect(info: ConnectionInfo, password?: string, remember?
   }
 }
 
-function openSession(info: ConnectionInfo, showTab = true): void {
+function openSession(info: ConnectionInfo, showTab = true): Promise<void> | void {
   let session = app.sessions[info.id];
   if (!session) {
     session = { connectionId: info.id, info, tree: null, loadingTree: false, current: null };
@@ -192,9 +192,20 @@ function openSession(info: ConnectionInfo, showTab = true): void {
   }
   session.info = { ...info, connected: true };
   app.selected = info.id;
-  if (prefs.treeMode === 'focus') app.focused = info.id;
-  void loadTree(session);
-  if (showTab) showTabFor(info.id);
+  const loading = loadTree(session);
+  if (prefs.treeMode !== 'focus' || !showTab) {
+    // all-connections mode, or a page that comes back to connections already open: the tree fills in place
+    if (prefs.treeMode === 'focus') app.focused = info.id;
+    if (showTab) showTabFor(info.id);
+    return;
+  }
+  // one-connection mode, a fresh connect: the list stays (the row says "connecting…") until the structure is there, then the
+  // view, the tab and the focus arrive together instead of a lone row and an empty editor first
+  return loading.then(() => {
+    if (app.sessions[info.id] !== session) return; // disconnected while it loaded
+    app.focused = info.id;
+    showTabFor(info.id);
+  });
 }
 
 /**
