@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { mdiCheck, mdiClose, mdiMagnify, mdiMinus, mdiSortAscending, mdiSortDescending } from '@mdi/js';
+import { mdiClose, mdiMagnify, mdiSortAscending, mdiSortDescending } from '@mdi/js';
 import { computed, nextTick, onMounted, ref } from 'vue';
 import type { GridColumn } from '../api';
 import { compile, kindOf, operands, operatorsFor, shownValue, type ColumnFilter, type Op, type ValueCount } from '../grid/filter';
+import Check from './Check.vue';
 import Icon from './Icon.vue';
 import Pick from './Pick.vue';
 import Seg from './Seg.vue';
@@ -144,18 +145,16 @@ defineExpose({ focus });
 
     <template v-if="tab === 'values'">
       <label class="find"><Icon :path="mdiMagnify" :size="14" /><input ref="search" v-model="query" placeholder="Search values" @keydown.enter.prevent="keepMatching" /></label>
-      <button class="val all" :disabled="matching.length === 0" @click="toggleAll">
-        <span class="chk" :class="{ on: allState !== 'none' }"><Icon v-if="allState !== 'none'" :path="allState === 'all' ? mdiCheck : mdiMinus" :size="12" /></span>
+      <Check class="val all" :model-value="allState === 'all' ? true : allState === 'some' ? 'indeterminate' : false" :disabled="matching.length === 0" @update:model-value="toggleAll()">
         <span class="text">{{ query ? 'All found' : 'All values' }}</span>
         <span class="n">{{ matching.length.toLocaleString() }}</span>
-      </button>
+      </Check>
       <div class="list">
         <div v-for="v in listed" :key="v.value ?? '\u0000null'" class="line">
-          <button class="val" role="checkbox" :aria-checked="isChecked(v.value)" :title="v.value ?? 'NULL'" @click="toggle(v.value)">
-            <span class="chk" :class="{ on: isChecked(v.value) }"><Icon v-if="isChecked(v.value)" :path="mdiCheck" :size="12" /></span>
+          <Check class="val" :model-value="isChecked(v.value)" :title="v.value ?? 'NULL'" @update:model-value="toggle(v.value)">
             <span class="text mono" :class="{ dim: v.value === null || v.value === '' }">{{ shownValue(v.value, 120) }}</span>
             <span class="n">{{ v.count.toLocaleString() }}</span>
-          </button>
+          </Check>
           <button class="only" title="Show only this value" @click="setValues('in', [v.value])">only</button>
         </div>
         <div v-if="matching.length === 0" class="none">No value matches.</div>
@@ -171,9 +170,7 @@ defineExpose({ focus });
         <span class="hint and">and</span>
         <input v-model="draft.b" class="input mono" :placeholder="placeholder" spellcheck="false" @input="changed" @keydown.enter="emit('close')" />
       </template>
-      <button v-if="textual" class="check-row" @click="draft.matchCase = !draft.matchCase; changed()">
-        <span class="chk" :class="{ on: draft.matchCase }"><Icon v-if="draft.matchCase" :path="mdiCheck" :size="12" /></span>Match case
-      </button>
+      <Check v-if="textual" :model-value="draft.matchCase" @update:model-value="(v) => { draft.matchCase = v; changed(); }">Match case</Check>
       <div v-if="problem" class="error-text">{{ problem }}</div>
       <div v-else-if="count > 0" class="hint">NULL never matches a comparison.</div>
     </template>

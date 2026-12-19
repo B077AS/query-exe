@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {
   mdiAccountMultipleOutline, mdiAccountOutline, mdiAlertOutline, mdiApplicationOutline, mdiChartAreaspline, mdiChartLine, mdiClockAlertOutline, mdiCodeBraces,
-  mdiDatabaseOutline, mdiIdentifier, mdiLanConnect, mdiLockAlertOutline, mdiLockOutline, mdiPulse, mdiTextBoxOutline, mdiTimerOutline, mdiCheck, mdiChevronDown, mdiChevronRight, mdiContentCopy, mdiMagnify, mdiPause, mdiPlay,
+  mdiDatabaseOutline, mdiIdentifier, mdiLanConnect, mdiLockAlertOutline, mdiLockOutline, mdiPulse, mdiTextBoxOutline, mdiTimerOutline, mdiChevronDown, mdiChevronRight, mdiContentCopy, mdiMagnify, mdiPause, mdiPlay,
 } from '@mdi/js';
 import { ContextMenuContent, ContextMenuItem, ContextMenuPortal, ContextMenuRoot, ContextMenuTrigger, PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui';
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
@@ -9,6 +9,7 @@ import { api, type MonitorChartDef, type MonitorMetric, type MonitorTable } from
 import { app, dialogs } from '../store';
 import { errorText, toast } from '../ui';
 import AppDialog from './AppDialog.vue';
+import Check from './Check.vue';
 import Icon from './Icon.vue';
 import MonitorChart from './MonitorChart.vue';
 import MonitorFigure from './MonitorFigure.vue';
@@ -540,8 +541,8 @@ async function copy(text: string): Promise<void> {
         </div>
 
         <div class="tools">
-          <button class="check" role="checkbox" :aria-checked="hideIdle" @click="hideIdle = !hideIdle"><span class="chk" :class="{ on: hideIdle }"><Icon v-if="hideIdle" :path="mdiCheck" :size="12" /></span>Hide idle</button>
-          <button class="check" role="checkbox" :aria-checked="onlyLong" :title="`Only sessions that have been running for ${WARN_AFTER} s or more`" @click="onlyLong = !onlyLong"><span class="chk" :class="{ on: onlyLong }"><Icon v-if="onlyLong" :path="mdiCheck" :size="12" /></span>Over {{ WARN_AFTER }} s</button>
+          <Check class="check" v-model="hideIdle">Hide idle</Check>
+          <Check class="check" v-model="onlyLong" :title="`Only sessions that have been running for ${WARN_AFTER} s or more`">Over {{ WARN_AFTER }} s</Check>
           <span class="pill" :class="status.level"><i class="dot" />{{ status.text }}</span>
           <span v-if="overLong" class="pill critical" :title="`Sessions that have been running for ${span(CRIT_AFTER)} or more`"><i class="dot" />{{ overLong }} over {{ span(CRIT_AFTER) }}</span>
           <span class="sp" />

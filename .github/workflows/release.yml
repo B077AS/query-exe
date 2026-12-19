@@ -1,22 +1,22 @@
-# Release pipeline for QueryExe: the desktop client (repo root) and its launcher (launcher/), shipped as a self-updating install
+# Release pipeline for QueryExe: the desktop client (repo root), shipped as a self-updating install
 # built with jpack (https://github.com/B077AS/jpack). The two files people download are QueryExe-Setup.exe (Windows) and
 # QueryExe.AppImage (Linux). Everything else on the release is what installed copies update from.
 #
 # Release flow (create a GitHub release with a tag such as 0.1.0; a leading "v" is tolerated and stripped):
 #   One job per platform, because jpack builds for the machine it runs on (the Java runtime is made with that machine's jlink and
-#   the stub it ships is native). The `client` job first builds the client jar and the launcher jar, which both platforms share,
-#   and attaches them to the release. Then each platform job
+#   the stub it ships is native). The `client` job first builds the client jar, which both platforms share,
+#   and attaches it to the release. Then each platform job
 #     1. sets the Maven version from the tag (the tag is the single source of truth: app.properties' version is filtered from it
 #        and jpack versions the release with it),
-#     2. takes the two jars from the `client` job,
-#     3. runs `jpack:package` over them (-Pjpack -Djpack.jar=...): a jlink runtime shared by launcher and client, the install
+#     2. takes the jar from the `client` job,
+#     3. runs `jpack:package` over it (-Pjpack -Djpack.jar=...): a jlink runtime, the install
 #        folder and the release files,
 #     4. wraps the install folder into the download: QueryExe-Setup.exe (Inno Setup) on Windows, QueryExe.AppImage (built by jpack
 #        itself, with its block index) on Linux,
-#     5. attaches its own files to the release (the two jars are already there).
+#     5. attaches its own files to the release (the jar is already there).
 #
 #   Installed copies update from releases/latest/download/ (updateUrl in src/jpack/jpack.json): the stub fetches
-#   jpack-<platform>.json and then only the parts (jars, runtime, launcher, stub) whose hash changed. So EVERY release must carry
+#   jpack-<platform>.json and then only the parts (jar, runtime, stub) whose hash changed. So EVERY release must carry
 #   ALL files of target/jpack/release/, changed or not (a user who skipped a version needs whatever changed since theirs). The
 #   manifest is uploaded LAST: the parts it names must exist before anyone can see it.
 #
@@ -61,9 +61,9 @@ jobs:
 
   # The client jar is platform independent (the Windows and the Linux Jolt backends and the built page are side by side in it),
   # so it is built ONCE here and both platform jobs package this same file: two builds would give two jars that are not
-  # byte-identical, and with them two different "app" parts on the release. The launcher is the same: one jar for both systems.
+  # byte-identical, and with them two different "app" parts on the release.
   client:
-    name: Client and launcher jars (built once)
+    name: Client jar (built once)
     needs: version
     runs-on: ubuntu-latest
     env:
@@ -103,28 +103,16 @@ jobs:
           path: target/query-exe-${{ needs.version.outputs.version }}.jar
           if-no-files-found: error
 
-      # The launcher's version is deliberately NOT bumped (the versions:set above does not touch launcher/), so the launcher part
-      # keeps its hash and installed copies do not download it again until the launcher changes.
-      - name: Build the launcher jar
-        run: mvn -B -ntp -f launcher/pom.xml clean package
-
-      - uses: actions/upload-artifact@v5
-        with:
-          name: launcher-jar
-          path: launcher/target/queryexe-launcher.jar
-          if-no-files-found: error
-
-      # The two jars have the same names for both platforms, so they are uploaded here, by one job. When both platform jobs
-      # uploaded them, two uploads of one name at the same moment made the 1.0.6 release fail (HTTP 404, and the launcher jar
-      # ended up missing). The platform jobs find them on the release and skip them.
-      - name: Upload the shared jars to the release
+      # The jar has the same name for both platforms, so it is uploaded here, by one job. When both platform jobs
+      # uploaded it, two uploads of one name at the same moment made the 1.0.6 release fail (HTTP 404). The platform jobs find it on the release and skip it.
+      - name: Upload the shared jar to the release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.version.outputs.tag }}
           REPLACE_EXISTING: ${{ github.event_name == 'workflow_dispatch' }}
         run: |
           mkdir shared
-          cp "target/query-exe-$VERSION.jar" launcher/target/queryexe-launcher.jar shared/
+          cp "target/query-exe-$VERSION.jar" shared/
           bash .github/scripts/upload-parts.sh shared
 
   windows:
@@ -156,11 +144,6 @@ jobs:
           name: client-jar
           path: prebuilt
 
-      - uses: actions/download-artifact@v5
-        with:
-          name: launcher-jar
-          path: launcher/target
-
       - name: Set the version from the tag
         run: mvn -B -ntp versions:set -DnewVersion="$VERSION" -DgenerateBackupPoms=false
 
@@ -172,9 +155,8 @@ jobs:
           ls -l target/jpack/release
           test -s target/jpack/release/jpack-windows-x64.json
           test -d target/jpack/image/windows-x64
-          # The two jars are published as they are (rawParts in jpack.json), not as zips.
+          # The jar is published as it is (rawParts in jpack.json), not as zips.
           test -s "target/jpack/release/query-exe-$VERSION.jar"
-          test -s target/jpack/release/queryexe-launcher.jar
           grep -q '"packed": false' target/jpack/release/jpack-windows-x64.json
           # The packaged runtime must hold every JDK module the client needs (modules in src/jpack/jpack.json is a hand-kept list).
           # A missing one only shows at run time as a NoClassDefFoundError, and the app starts but stays empty. java.desktop is left
@@ -252,11 +234,6 @@ jobs:
           name: client-jar
           path: prebuilt
 
-      - uses: actions/download-artifact@v5
-        with:
-          name: launcher-jar
-          path: launcher/target
-
       - name: Set the version from the tag
         run: mvn -B -ntp versions:set -DnewVersion="$VERSION" -DgenerateBackupPoms=false
 
@@ -268,7 +245,6 @@ jobs:
           ls -l target/jpack/release
           test -s target/jpack/release/jpack-linux-x64.json
           test -s "target/jpack/release/query-exe-$VERSION.jar"
-          test -s target/jpack/release/queryexe-launcher.jar
           grep -q '"packed": false' target/jpack/release/jpack-linux-x64.json
           # The packaged runtime must hold every JDK module the client needs (modules in src/jpack/jpack.json is a hand-kept list).
           # A missing one only shows at run time as a NoClassDefFoundError, and the app starts but stays empty. java.desktop is left

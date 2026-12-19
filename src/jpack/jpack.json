@@ -12,7 +12,7 @@
 
   "appImageName": "QueryExe.AppImage",
 
-  "rawParts": ["app", "launcher"],
+  "rawParts": ["app"],
 
   "modules": "java.base,java.compiler,java.instrument,java.logging,java.management,java.naming,java.net.http,java.prefs,java.scripting,java.security.jgss,java.security.sasl,java.sql,java.sql.rowset,java.transaction.xa,java.xml,java.xml.crypto,jdk.charsets,jdk.crypto.ec,jdk.httpserver,jdk.naming.dns,jdk.net,jdk.unsupported",
 
@@ -25,17 +25,5 @@
     "description": "QueryExe",
     "company": "QueryExe",
     "product": "QueryExe"
-  },
-
-  "launcher": {
-    "jar": "launcher/target/queryexe-launcher.jar",
-    "mainClass": "io.github.b077as.queryexe.launcher.Boot",
-    "jvmArgs": [
-      "-XX:+UseSerialGC",
-      "-Xms8m",
-      "-Xmx128m",
-      "-XX:TieredStopAtLevel=1",
-      "--enable-native-access=ALL-UNNAMED"
-    ]
   }
 }

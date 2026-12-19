@@ -1,7 +1,7 @@
 ; Inno Setup script for the QueryExe installer (a branded wizard: welcome banner, install folder, desktop icon, start when done).
 ;
 ; It is a thin wrapper around the install folder the jpack Maven plugin builds (target/jpack/image/windows-x64: QueryExe.exe = the
-; jpack stub, jpack.json, runtime/, app/, launcher/). Updating the client, the launcher, the Java runtime and the stub itself is done
+; jpack stub, jpack.json, runtime/, app/). Updating the client, the Java runtime and the stub itself is done
 ; by the stub from then on, so this installer never has to run again. The release workflow calls it with:
 ;   /DAppVersion=...     the version shown in the installer and in Apps & features, such as 0.1.0
 ;   /DFileVersion=...    the same as digits only (1.2.3), for the file properties
@@ -74,6 +74,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 ; and a half-downloaded update or the folder a swap set aside must not outlive the files they belong to. Your data is untouched.
 Type: filesandordirs; Name: "{app}\runtime"
 Type: filesandordirs; Name: "{app}\app"
+; launcher\ only exists in installs made before the launcher was removed; wiping it cleans those up.
 Type: filesandordirs; Name: "{app}\launcher"
 Type: filesandordirs; Name: "{app}\update"
 Type: filesandordirs; Name: "{app}\old"
