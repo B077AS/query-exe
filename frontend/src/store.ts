@@ -85,7 +85,7 @@ export const dialogs = reactive({
   password: null as null | { info: ConnectionInfo; error: string },
   settings: false,
   /** Which page of the settings window is showing. */
-  settingsSection: 'appearance' as 'appearance' | 'editor' | 'connections' | 'shortcuts' | 'about',
+  settingsSection: 'appearance' as 'appearance' | 'editor' | 'connections' | 'shortcuts' | 'updates' | 'about',
   tableEditor: null as null | { connectionId: string; container: string; table?: string },
   tableInfo: null as null | { connectionId: string; container: string; table: string },
   columnInfo: null as null | { connectionId: string; container: string; table: string; column: string },
@@ -554,6 +554,11 @@ async function mayQuit(request: CloseRequest): Promise<boolean> {
   if (lines.length > 0 || app.tabs.some((t) => t.tx.manual && t.tx.pending > 0)) request.bringToFront();
   if (lines.length > 0 && !(await confirm('Quit QueryExe?', `Quitting loses this work:\n${lines.join('\n')}`, 'Quit', true))) return false;
   return settleTransactions(app.tabs, 'Quit QueryExe?', 'quit');
+}
+
+/** The questions the window asks before it closes, for a restart that closes it too (an update). True = go ahead. */
+export function mayQuitNow(): Promise<boolean> {
+  return mayQuit({ bringToFront() {} });
 }
 
 /** From here on Java asks the page before the window closes. Called once the tabs are on screen: before that nothing can be lost. */

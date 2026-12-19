@@ -28,6 +28,7 @@ import io.github.b077as.queryexe.app.Async;
 import io.github.b077as.queryexe.app.ErrorPage;
 import io.github.b077as.queryexe.app.OnScreen;
 import io.github.b077as.queryexe.app.PageRpc;
+import io.github.b077as.queryexe.app.Updates;
 import io.github.b077as.queryexe.app.Params;
 import io.github.b077as.queryexe.app.Skeleton;
 import io.github.b077as.jolt.Rpc;
@@ -91,10 +92,10 @@ public class App {
     private static final Map<String, Class<?>> UI_KEYS = Map.of(
             "treeWidth", Number.class, "resultHeight", Number.class, "connectionsView", String.class,
             "editorFontSize", Number.class, "rowLimitNotice", Boolean.class, "wordWrap", Boolean.class, "treeMode", String.class,
-            "tabStrip", Boolean.class, "syntax", String.class);
+            "tabStrip", Boolean.class, "syntax", String.class, "autoUpdateCheck", Boolean.class);
     private static final Set<String> CONNECTION_VIEWS = Set.of("grid", "list");
     private static final Set<String> TREE_MODES = Set.of("all", "focus");
-    private static final Set<String> SYNTAX_PALETTES = Set.of("auto", "classic", "intellij");
+    private static final Set<String> SYNTAX_PALETTES = Set.of("auto", "classic", "vivid", "intellij");
 
     private final Application app;
     private final boolean dev;
@@ -437,6 +438,18 @@ public class App {
                 AppSettings.get().setRaw(APPEARANCE, stored);
                 publishBootScript(window, reloaded);
             }
+            return Map.of("ok", true);
+        });
+        // Updating through the jpack stub: the page checks (quietly after start-up, or on request), the user downloads, and restarting
+        // closes this window without asking (the page has asked already) so that the stub can swap the new release in.
+        Updates updates = Updates.get();
+        updates.sendEventsTo(rpc::emit);
+        rpc.on("update.status", JsonObject.class, params -> updates.status());
+        rpc.on("update.check", JsonObject.class, params -> updates.check(Params.bool(params, "auto")));
+        rpc.on("update.download", JsonObject.class, params -> updates.download());
+        rpc.on("update.restart", JsonObject.class, params -> {
+            updates.restartAfterExit();
+            app.dispatch(window::close);
             return Map.of("ok", true);
         });
         rpc.on("settings.setUi", JsonObject.class, params -> {

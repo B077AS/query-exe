@@ -2,7 +2,7 @@
 import {
   mdiCheck, mdiFileTreeOutline, mdiInformationOutline, mdiKeyboardOutline, mdiLanConnect, mdiMagnify, mdiMonitor, mdiPaletteOutline, mdiCodeTags,
   mdiWeatherNight, mdiWhiteBalanceSunny, mdiOpenInNew, mdiPlayOutline, mdiPencilOutline, mdiTabPlus, mdiTableLarge,
-  mdiApplicationOutline, mdiBugOutline, mdiDesktopTowerMonitor, mdiGithub, mdiLanguageJava, mdiLinux, mdiMicrosoftWindows, mdiPackageVariantClosed, mdiTagOutline,
+  mdiApplicationOutline, mdiBugOutline, mdiDownloadOutline, mdiRefresh, mdiRestart, mdiUpdate, mdiDesktopTowerMonitor, mdiGithub, mdiLanguageJava, mdiLinux, mdiMicrosoftWindows, mdiPackageVariantClosed, mdiTagOutline,
 } from '@mdi/js';
 import { computed, onMounted, ref } from 'vue';
 import { ACCENTS } from '../accents';
@@ -10,6 +10,7 @@ import { api } from '../api';
 import { app, dialogs, reloadConnections } from '../store';
 import { scheme, theme } from '../theme';
 import { confirm, fail, prefs, savePref, toast } from '../ui';
+import { checkForUpdate, downloadUpdate, restartToUpdate, updates } from '../updates';
 import AppDialog from './AppDialog.vue';
 import Icon from './Icon.vue';
 import Seg from './Seg.vue';
@@ -21,6 +22,7 @@ const sections: { key: Section; label: string; icon: string }[] = [
   { key: 'editor', label: 'Editor', icon: mdiCodeTags },
   { key: 'connections', label: 'Connections', icon: mdiFileTreeOutline },
   { key: 'shortcuts', label: 'Shortcuts', icon: mdiKeyboardOutline },
+  { key: 'updates', label: 'Updates', icon: mdiUpdate },
   { key: 'about', label: 'About', icon: mdiInformationOutline },
 ];
 const section = computed({ get: () => dialogs.settingsSection, set: (v: Section) => (dialogs.settingsSection = v) });
@@ -273,6 +275,44 @@ const links = [
           <p v-if="shown.length === 0" class="empty">No shortcut matches “{{ query }}”.</p>
         </template>
 
+        <!-- ================= updates ================= -->
+        <template v-else-if="section === 'updates'">
+          <div class="upd">
+            <div class="upd-top">
+              <div>
+                <div class="upd-v mono">{{ updates.current || version }}</div>
+                <div class="hint">Installed version</div>
+              </div>
+              <span class="grow" />
+              <div class="upd-state" :class="{ ok: !updates.available && !updates.ready, warn: updates.available || !!updates.ready }">
+                <template v-if="!updates.supported">{{ updates.reason || 'Updates are not available here.' }}</template>
+                <template v-else-if="updates.ready">Version {{ updates.ready }} is downloaded</template>
+                <template v-else-if="updates.downloading">Downloading {{ updates.latest }}…</template>
+                <template v-else-if="updates.available">Version {{ updates.latest }} is available</template>
+                <template v-else-if="updates.checking">Looking for updates…</template>
+                <template v-else-if="updates.lastChecked">Up to date</template>
+                <template v-else>Not checked yet</template>
+              </div>
+            </div>
+
+            <div v-if="updates.downloading" class="upd-bar"><i :style="updates.total ? { width: Math.round((updates.received / updates.total) * 100) + '%' } : undefined" :class="{ idle: !updates.total }" /></div>
+            <div v-if="updates.error" class="error-text" style="margin-top: 8px">{{ updates.error }}</div>
+
+            <div class="upd-actions">
+              <button class="btn" :disabled="!updates.supported || updates.checking || updates.downloading" @click="checkForUpdate()"><Icon :path="mdiRefresh" :class="{ spin: updates.checking }" /> Check for updates</button>
+              <button v-if="updates.available && !updates.ready" class="btn primary" :disabled="updates.downloading" @click="downloadUpdate()"><Icon :path="mdiDownloadOutline" /> Download{{ updates.size ? ' (' + (updates.size / 1048576).toFixed(1) + ' MB)' : '' }}</button>
+              <button v-if="updates.ready" class="btn primary" @click="restartToUpdate()"><Icon :path="mdiRestart" /> Restart to update</button>
+              <span v-if="updates.lastChecked" class="hint">Last checked {{ new Date(updates.lastChecked).toLocaleString() }}</span>
+            </div>
+          </div>
+
+          <div class="switch-row" style="margin-top: 22px" @click="savePref('autoUpdateCheck', !prefs.autoUpdateCheck)">
+            <div><div class="t">Look for updates after start-up</div><div class="hint">A quiet check a little after the window opens, at most twice a day. Nothing is downloaded or installed until you say so.</div></div>
+            <span class="switch" :class="{ on: prefs.autoUpdateCheck }"><i /></span>
+          </div>
+          <div class="note"><Icon :path="mdiInformationOutline" :size="16" /> A downloaded update is installed when QueryExe restarts. The restart asks about unsaved work first, and your connections and tabs come back.</div>
+        </template>
+
         <!-- ================= about ================= -->
         <template v-else>
           <div class="hero">
@@ -376,6 +416,17 @@ h3 { font-size: 18px; font-weight: 600; margin-bottom: 18px; }
 .note .icon { color: var(--accent); margin-top: 1px; }
 
 /* shortcuts */
+.upd { padding: 16px 18px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-raised); }
+.upd-top { display: flex; align-items: center; gap: 12px; }
+.upd-v { font-size: 22px; font-weight: 600; }
+.upd-state { font-size: 12.5px; color: var(--text-2); }
+.upd-state.ok { color: var(--ok); }
+.upd-state.warn { color: var(--warn); }
+.upd-bar { height: 5px; margin-top: 14px; border-radius: 3px; background: var(--border); overflow: hidden; }
+.upd-bar i { display: block; height: 100%; background: var(--accent); transition: width 0.2s; }
+.upd-bar i.idle { width: 40%; animation: updslide 1.1s ease-in-out infinite alternate; }
+@keyframes updslide { from { margin-left: 0; } to { margin-left: 60%; } }
+.upd-actions { display: flex; align-items: center; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
 .sc-top { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
 .sc-top .search { flex: 1; margin: 0; }
 .sc-card { border: 1px solid var(--border); background: var(--bg-raised); margin-bottom: 14px; }
