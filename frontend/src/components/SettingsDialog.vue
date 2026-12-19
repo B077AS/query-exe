@@ -340,7 +340,7 @@ h3 { font-size: 18px; font-weight: 600; margin-bottom: 18px; }
 .live { display: flex; align-items: center; gap: 12px; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-side); flex-wrap: wrap; }
 .live .btn { pointer-events: none; }
 .tabdemo { padding: 6px 12px; background: var(--bg); border-top: 2px solid var(--accent); }
-.selrow { padding: 4px 12px; background: var(--accent-tint-strong); box-shadow: inset 3px 0 0 var(--accent); }
+.selrow { padding: 4px 12px; background: var(--bg-selected); }
 
 /* editor */
 .slider { display: flex; align-items: center; gap: 12px; margin: 8px 0 14px; color: var(--text-3); }

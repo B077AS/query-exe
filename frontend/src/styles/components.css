@@ -77,6 +77,8 @@
   min-width: max(148px, var(--reka-dropdown-menu-trigger-width, 0px)); padding: 3px; font-size: 12px; background: var(--bg-raised); border: 1px solid var(--border-strong);
   border-radius: 3px; box-shadow: var(--shadow-menu); z-index: 100;
   max-height: var(--reka-dropdown-menu-content-available-height, 70vh); overflow: auto;
+  /* a modal dialog sets pointer-events: none on the body; without this a menu opened over a dialog gets no hover */
+  pointer-events: auto;
 }
 .menu-item {
   display: flex; align-items: center; gap: 8px; height: 24px; padding: 0 8px; border-radius: 2px;
@@ -99,16 +101,15 @@
 .popover {
   padding: 10px; background: var(--bg-raised); border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg); box-shadow: var(--shadow-menu); z-index: 90; outline: none;
+  pointer-events: auto; /* a popover opened over a modal dialog gets no hover otherwise */
 }
 
 /* ---- side rail of the Settings and connection dialogs (one copy, so they cannot drift apart) ---- */
 .rail { background: color-mix(in srgb, var(--bg-raised) 72%, var(--bg-side)); border-right: 1px solid var(--border); padding: 12px 8px; display: flex; flex-direction: column; gap: 2px; }
-.rail-item { position: relative; display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 12px; border-radius: 0; color: var(--text-2); text-align: left; outline: none; }
+.rail-item { position: relative; display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 12px; border-radius: var(--radius); color: var(--text-2); text-align: left; outline: none; }
 .rail-item:hover, .rail-item:focus-visible { background: var(--bg-hover); color: var(--text); }
-.rail-item.on, .rail-item.on:focus-visible { background: var(--accent-tint-strong); color: var(--text); }
-/* the accent bar is a real element, not an inset box-shadow: an inset shadow draws a faint line along the top edge when the row sits on a fractional pixel */
-.rail-item.on::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--accent); }
-.rail-item.on .icon { color: var(--accent); }
+/* the chosen tab is a plain selected background, no accent bar (same as endpoint-studio) */
+.rail-item.on, .rail-item.on:focus-visible { background: var(--bg-selected); color: var(--text); }
 
 /* ---- dialogs ---- */
 .scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 50; }
@@ -128,13 +129,11 @@
 /* ---- toasts ---- */
 /* placed by the workspace; above the dialogs, which report through them too */
 .toasts { position: absolute; z-index: 200; display: flex; flex-direction: column; gap: 8px; width: 340px; }
-/* square corners, like the rows of the settings rail */
+/* hairline border and the large radius, like popovers and dialogs; the kind shows in the icon colour, not in a coloured edge */
 .toast {
   display: flex; gap: 10px; padding: 10px 12px; background: var(--bg-raised); border: 1px solid var(--border-strong);
-  border-left: 3px solid var(--accent); border-radius: 0; box-shadow: var(--shadow);
+  border-radius: var(--radius-lg); box-shadow: var(--shadow);
 }
-.toast.ok { border-left-color: var(--ok); }
-.toast.error { border-left-color: var(--danger); }
 .toast .t { font-weight: 600; }
 .toast .d { color: var(--text-2); font-size: 12px; margin-top: 2px; max-height: 120px; overflow: auto; user-select: text; white-space: pre-wrap; word-break: break-word; }
 

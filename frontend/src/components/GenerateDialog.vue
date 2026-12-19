@@ -602,9 +602,9 @@ const title = computed(() => (phase.value === 'setup' ? 'Generate data' : phase.
 .choices .btn.on { background: var(--accent-tint-strong); border-color: var(--accent); }
 .stale { opacity: 0.55; }
 .msg { padding: 12px 16px; }
-.note { border-left: 3px solid var(--warn); background: var(--bg); padding: 8px 12px; font-size: 12px; color: var(--text-2); user-select: text; overflow-wrap: anywhere; max-height: 130px; overflow: auto; flex: none; }
-.note.ok { border-left-color: var(--ok); }
-.note.bad { border-left-color: var(--danger); }
+.note { border: 1px solid color-mix(in srgb, var(--warn) 55%, var(--border)); border-radius: var(--radius); background: var(--bg); padding: 8px 12px; font-size: 12px; color: var(--text-2); user-select: text; overflow-wrap: anywhere; max-height: 130px; overflow: auto; flex: none; }
+.note.ok { border-color: color-mix(in srgb, var(--ok) 55%, var(--border)); }
+.note.bad { border-color: color-mix(in srgb, var(--danger) 55%, var(--border)); }
 .progress { padding: 16px; display: flex; flex-direction: column; gap: 14px; }
 .progress p { margin: 0; }
 .track { height: 8px; background: var(--bg); border: 1px solid var(--border); border-radius: 3px; overflow: hidden; }

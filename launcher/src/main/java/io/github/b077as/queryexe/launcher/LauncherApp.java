@@ -77,7 +77,9 @@ final class LauncherApp implements UpdateManager.Listener {
         // The folder the client uses too (APPDATA/QueryExe, or -Dqueryexe.data=<folder>): the saved theme is read from it.
         Appearance look = Appearance.read(Boot.appDataDirectory().resolve("config"));
         // The launcher's own web view data sits in a folder of its own, so it never shares a WebView2 profile with a running client.
+        // Keeps DLLs other programs inject (audio effects, overlays) out of the process (Windows; no-op elsewhere).
         AppOptions options = AppOptions.of(APP_ID).withQuietNativeLogs(true)
+                .withRefuseInjectedCode(true)
                 .withDataDirectory(Boot.appDataDirectory().resolve("launcher-webview"));
         Application app = Application.create(options);
         LauncherApp launcher = new LauncherApp(app, demo, look);

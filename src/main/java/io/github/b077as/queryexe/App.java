@@ -116,7 +116,10 @@ public class App {
         // After a self-update the installer's version in Apps & features is stale; fix it off the start-up path.
         Thread.ofVirtual().start(io.github.b077as.queryexe.app.AppsFeatures::syncVersion);
 
+        // Keeps DLLs other programs inject (audio effects, overlays) out of the process (Windows; no-op elsewhere).
+        // Every process sharing the "webview" folder must use the same setting: only this one does.
         AppOptions appOptions = AppOptions.of(APP_ID).withQuietNativeLogs(true)
+                .withRefuseInjectedCode(true)
                 .withDataDirectory(Launcher.getAppDataDirectory().resolve("webview"));
         Application app = Application.create(appOptions);
         App queryExe = new App(app, dev, smoke);

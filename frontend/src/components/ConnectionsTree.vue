@@ -338,7 +338,11 @@ const nodes = computed<Node[]>(() => {
   const q = applied.value.map((s) => s.toLowerCase());
   const out: Node[] = [];
   if (focusSession.value) {
-    sessionNodes(focusSession.value, 0, q, out);
+    // the connection itself stays the top row, so its menu (edit, disconnect, monitor...) is at hand without going back
+    const s = focusSession.value;
+    out.push({ id: 'cn:' + s.connectionId, kind: 'connection', label: s.info.name, depth: 0, connectionId: s.connectionId, icon: mdiDatabase,
+      badge: engineBadge(s.info.type), hasChildren: false, bold: true });
+    sessionNodes(s, 1, q, out);
     return out;
   }
   const matches = (c: ConnectionInfo): boolean => {
@@ -590,7 +594,7 @@ function dragEnd(): void {
     <div class="sh">
       <template v-if="focusSession">
         <button class="ib" title="Back to all connections" @click="app.focused = null"><Icon :path="mdiArrowLeft" /></button>
-        <span class="t focus-name" :title="focusSession.info.name">{{ focusSession.info.name }}</span>
+        <span class="t">Connections</span>
       </template>
       <span v-else class="t">Connections</span>
       <DropdownMenuRoot>
