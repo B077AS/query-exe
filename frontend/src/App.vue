@@ -22,6 +22,7 @@ import SettingsDialog from './components/SettingsDialog.vue';
 import TableEditor from './components/TableEditor.vue';
 import TableInfoDialog from './components/TableInfoDialog.vue';
 import Workspace from './components/Workspace.vue';
+import { initUpdates } from './updates';
 import { app, askBeforeClosing, dialogs, initStore, loadConnections, restoreSessions, restoreTabs } from './store';
 
 onMounted(async () => {
@@ -32,6 +33,7 @@ onMounted(async () => {
   if (window.__QUERYEXE__?.reloaded) restoreSessions();
   app.ready = true;
   askBeforeClosing();
+  void initUpdates();
   // The content is rendered: now the window may appear. A short timeout rather than requestAnimationFrame, because the window
   // starts hidden and a hidden web view runs no animation frames (the signal never came, so the window only appeared when
   // Java's 10 second fallback timer fired).

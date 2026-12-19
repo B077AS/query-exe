@@ -356,7 +356,8 @@ const nodes = computed<Node[]>(() => {
   };
 
   const addConnection = (c: ConnectionInfo, depth: number): void => {
-    const session = app.sessions[c.id];
+    // in the one-connection mode a connection counts as open only once its structure is read (the list stays as it was until then)
+    const session = prefs.treeMode === 'focus' && app.connecting[c.id] ? undefined : app.sessions[c.id];
     const id = 'cn:' + c.id;
     out.push({ id, kind: 'connection', label: c.name, depth, connectionId: c.id, icon: mdiDatabase, badge: engineBadge(c.type),
       hasChildren: !!session && prefs.treeMode === 'all', bold: !!session, dim: !session, open: expanded.has(id) });

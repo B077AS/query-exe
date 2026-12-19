@@ -105,5 +105,5 @@ const emptyText = computed(() => ({ indexes: 'No index uses this column.', refer
 .head { display: flex; align-items: center; gap: 10px; }
 .head h3 { font-size: 18px; font-weight: 600; margin: 0; margin-right: 4px; }
 .n { font-size: 11px; color: var(--text-3); }
-.box { flex: 1; min-height: 0; border: 1px solid var(--border); border-radius: var(--radius); overflow: auto; }
+.box { flex: 0 1 auto; min-height: 0; border: 1px solid var(--border); border-radius: var(--radius); overflow: auto; }
 </style>
