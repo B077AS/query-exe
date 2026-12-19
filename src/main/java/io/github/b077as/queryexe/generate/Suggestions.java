@@ -44,7 +44,7 @@ public class Suggestions {
             case DATE, TIMESTAMP, TIMESTAMP_TZ -> List.of(Rule.DATE, Rule.CONSTANT);
             case TIME -> List.of(Rule.TIME, Rule.CONSTANT);
             case TEXT -> List.of(Rule.WORDS, Rule.NAME, Rule.FIRST_NAME, Rule.LAST_NAME, Rule.EMAIL, Rule.CITY, Rule.COUNTRY, Rule.PHONE,
-                    Rule.UUID, Rule.SEQUENCE, Rule.LIST, Rule.TEXT, Rule.CONSTANT);
+                    Rule.UUID, Rule.HASH, Rule.SEQUENCE, Rule.LIST, Rule.TEXT, Rule.CONSTANT);
             case UUID -> List.of(Rule.UUID, Rule.CONSTANT);
             case ENUM -> List.of(Rule.LIST, Rule.CONSTANT);
             case JSON -> List.of(Rule.JSON, Rule.CONSTANT);
@@ -162,6 +162,9 @@ public class Suggestions {
         if (name.matches(".*(phone|mobile|telephone).*")) {
             return Rule.of(Rule.PHONE);
         }
+        if ((size <= 0 || size >= 32) && name.matches(".*(hash|digest|checksum|sha\\d*|md5).*")) {
+            return Rule.of(Rule.HASH, "algorithm", hashAlgorithmFor(name, size));
+        }
         if (name.matches(".*(uuid|guid).*")) {
             return Rule.of(Rule.UUID);
         }
@@ -170,6 +173,16 @@ public class Suggestions {
         }
         boolean prose = name.matches(".*(note|comment|description|body|content|text|message|remark).*");
         return Rule.of(Rule.WORDS, "min", prose ? "3" : "1", "max", prose ? "12" : "3");
+    }
+
+    /** The algorithm the column name asks for (md5, sha1...), else the one whose hex form fits the column. */
+    private static String hashAlgorithmFor(String name, int size) {
+        for (String algorithm : List.of("md5", "sha1", "sha256", "sha512")) {
+            if (name.contains(algorithm)) {
+                return algorithm;
+            }
+        }
+        return size >= 128 ? "sha512" : size >= 64 || size <= 0 ? "sha256" : size >= 40 ? "sha1" : size >= 32 ? "md5" : "sha256";
     }
 
     private static String pattern(String name, int size) {

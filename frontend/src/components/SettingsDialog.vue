@@ -2,7 +2,7 @@
 import {
   mdiCheck, mdiFileTreeOutline, mdiInformationOutline, mdiKeyboardOutline, mdiLanConnect, mdiMagnify, mdiMonitor, mdiPaletteOutline, mdiCodeTags,
   mdiWeatherNight, mdiWhiteBalanceSunny, mdiOpenInNew, mdiPlayOutline, mdiPencilOutline, mdiTabPlus, mdiTableLarge,
-  mdiApplicationOutline, mdiBugOutline, mdiDownloadOutline, mdiRefresh, mdiRestart, mdiUpdate, mdiDesktopTowerMonitor, mdiGithub, mdiLanguageJava, mdiLinux, mdiMicrosoftWindows, mdiPackageVariantClosed, mdiTagOutline,
+  mdiAlertCircleOutline, mdiApplicationOutline, mdiBugOutline, mdiDownloadOutline, mdiRefresh, mdiRestart, mdiUpdate, mdiDesktopTowerMonitor, mdiGithub, mdiLanguageJava, mdiLinux, mdiMicrosoftWindows, mdiPackageVariantClosed, mdiTagOutline,
 } from '@mdi/js';
 import { computed, onMounted, ref } from 'vue';
 import { ACCENTS } from '../accents';
@@ -12,6 +12,7 @@ import { scheme, theme } from '../theme';
 import { confirm, fail, prefs, savePref, toast } from '../ui';
 import { checkForUpdate, downloadUpdate, restartToUpdate, updates } from '../updates';
 import AppDialog from './AppDialog.vue';
+import UpdateNotes from './UpdateNotes.vue';
 import Icon from './Icon.vue';
 import Seg from './Seg.vue';
 import Logo from './Logo.vue';
@@ -43,6 +44,30 @@ const syntaxHint = computed(() => ({
   vivid: 'Blue keywords in light, orange in dark',
 })[prefs.syntax]);
 const accentName = computed(() => ACCENTS.find((a) => a.key === theme.accent)?.name ?? '');
+
+// ---- updates ------------------------------------------------------------------------------------------------------
+const updateState = computed(() => {
+  const u = updates;
+  if (!u.supported) return { icon: mdiInformationOutline, tone: '', title: 'Updates are not available here', text: u.reason || 'This one was started from a build folder.' };
+  if (u.ready) return { icon: mdiCheck, tone: 'warn', title: `Version ${u.ready} is ready to install`, text: 'Installed when QueryExe restarts. Your tabs come back.' };
+  if (u.downloading) return { icon: mdiDownloadOutline, tone: '', title: `Downloading ${u.latest}…`, text: 'You can keep working while it downloads.' };
+  if (u.available) return { icon: mdiDownloadOutline, tone: 'warn', title: `Version ${u.latest} is available`, text: `You have ${u.current}.` };
+  if (u.checking) return { icon: mdiRefresh, tone: '', title: 'Looking for updates…', text: 'Asking GitHub for the latest release.' };
+  if (u.error) return { icon: mdiAlertCircleOutline, tone: 'bad', title: 'Could not check for updates', text: 'Check your connection or proxy settings and try again.' };
+  if (u.lastChecked) return { icon: mdiCheck, tone: 'ok', title: 'You are up to date', text: `QueryExe ${u.current} is the newest release.` };
+  return { icon: mdiRefresh, tone: '', title: 'Not checked yet', text: 'Look for a newer release of QueryExe.' };
+});
+const updateRows = computed(() => {
+  const u = updates;
+  const rows: [string, string, boolean][] = [['Installed', u.current || version.value || 'dev', true]];
+  if (u.supported) {
+    const latest: [string, string] = u.ready ? ['Downloaded', u.ready] : ['Latest release', u.available ? u.latest : u.checking ? '…' : u.error ? 'Unknown' : u.lastChecked ? u.current : 'Not checked'];
+    rows.push([latest[0], latest[1], /^\d/.test(latest[1])], ['Last checked', u.lastChecked ? new Date(u.lastChecked).toLocaleString() : 'Never', false]);
+  }
+  return rows;
+});
+const updatePercent = computed(() => (updates.total ? Math.round((updates.received / updates.total) * 100) : 0));
+const megabytes = (n: number): string => (n / 1048576).toFixed(1);
 
 // ---- editor -------------------------------------------------------------------------------------------------------
 const sizeMin = 11;
@@ -142,7 +167,7 @@ const links = [
 </script>
 
 <template>
-  <AppDialog title="Settings" :width="900" flush @close="dialogs.settings = false">
+  <AppDialog title="Settings" :width="1000" flush @close="dialogs.settings = false">
     <div class="settings">
       <nav class="rail">
         <button v-for="s in sections" :key="s.key" class="rail-item" :class="{ on: section === s.key }" @click="section = s.key">
@@ -151,7 +176,15 @@ const links = [
       </nav>
 
       <div class="page">
-        <h3>{{ heading }}</h3>
+        <div class="page-head">
+          <h3>{{ heading }}</h3>
+          <template v-if="section === 'shortcuts'">
+            <span class="grow" />
+            <span class="hint">{{ shortcutCount }} shortcuts</span>
+            <label class="search"><Icon :path="mdiMagnify" /><input v-model="query" placeholder="Find a shortcut" /></label>
+          </template>
+        </div>
+        <div class="body" :class="{ fill: section === 'updates' }">
 
         <!-- ================= appearance ================= -->
         <template v-if="section === 'appearance'">
@@ -181,15 +214,6 @@ const links = [
           <div class="switch-row" style="margin-top: 22px" @click="savePref('tabStrip', !prefs.tabStrip)">
             <div><div class="t">Colour strip on query tabs</div><div class="hint">A coloured bar on the active tab, in the colour of its connection or folder.</div></div>
             <span class="switch" :class="{ on: prefs.tabStrip }"><i /></span>
-          </div>
-
-          <div class="label" style="margin-top: 22px">Preview</div>
-          <div class="live">
-            <span class="btn primary">Primary action</span>
-            <span class="btn">Button</span>
-            <span class="tabdemo">Query 1</span>
-            <span class="badge">PG</span>
-            <span class="selrow">Selected row</span>
           </div>
         </template>
 
@@ -261,10 +285,6 @@ const links = [
 
         <!-- ================= shortcuts ================= -->
         <template v-else-if="section === 'shortcuts'">
-          <div class="sc-top">
-            <label class="search"><Icon :path="mdiMagnify" /><input v-model="query" placeholder="Find a shortcut" /></label>
-            <span class="hint">{{ shortcutCount }} shortcuts</span>
-          </div>
           <section v-for="g in shown" :key="g.title" class="sc-card">
             <header><Icon :path="g.icon" :size="17" />{{ g.title }}</header>
             <div v-for="[what, keys, joiner] in g.items" :key="what" class="sc-row">
@@ -279,38 +299,33 @@ const links = [
         <template v-else-if="section === 'updates'">
           <div class="upd">
             <div class="upd-top">
-              <div>
-                <div class="upd-v mono">{{ updates.current || version }}</div>
-                <div class="hint">Installed version</div>
-              </div>
-              <span class="grow" />
-              <div class="upd-state" :class="{ ok: !updates.available && !updates.ready, warn: updates.available || !!updates.ready }">
-                <template v-if="!updates.supported">{{ updates.reason || 'Updates are not available here.' }}</template>
-                <template v-else-if="updates.ready">Version {{ updates.ready }} is downloaded</template>
-                <template v-else-if="updates.downloading">Downloading {{ updates.latest }}…</template>
-                <template v-else-if="updates.available">Version {{ updates.latest }} is available</template>
-                <template v-else-if="updates.checking">Looking for updates…</template>
-                <template v-else-if="updates.lastChecked">Up to date</template>
-                <template v-else>Not checked yet</template>
+              <div class="upd-ico" :class="updateState.tone"><Icon :path="updateState.icon" :class="{ spin: updates.checking }" /></div>
+              <div class="upd-text"><b>{{ updateState.title }}</b><span>{{ updateState.text }}</span></div>
+              <div class="upd-btns">
+                <button v-if="updates.ready" class="btn primary" @click="restartToUpdate()"><Icon :path="mdiRestart" />Restart to update</button>
+                <template v-else>
+                  <button class="btn" :disabled="!updates.supported || updates.checking || updates.downloading" @click="checkForUpdate()"><Icon :path="mdiRefresh" />{{ updates.available ? 'Check again' : updates.error ? 'Try again' : 'Check for updates' }}</button>
+                  <button v-if="updates.available" class="btn primary" :disabled="updates.downloading" @click="downloadUpdate()"><Icon :path="mdiDownloadOutline" />Download{{ updates.size ? ' (' + megabytes(updates.size) + ' MB)' : '' }}</button>
+                </template>
               </div>
             </div>
-
-            <div v-if="updates.downloading" class="upd-bar"><i :style="updates.total ? { width: Math.round((updates.received / updates.total) * 100) + '%' } : undefined" :class="{ idle: !updates.total }" /></div>
-            <div v-if="updates.error" class="error-text" style="margin-top: 8px">{{ updates.error }}</div>
-
-            <div class="upd-actions">
-              <button class="btn" :disabled="!updates.supported || updates.checking || updates.downloading" @click="checkForUpdate()"><Icon :path="mdiRefresh" :class="{ spin: updates.checking }" /> Check for updates</button>
-              <button v-if="updates.available && !updates.ready" class="btn primary" :disabled="updates.downloading" @click="downloadUpdate()"><Icon :path="mdiDownloadOutline" /> Download{{ updates.size ? ' (' + (updates.size / 1048576).toFixed(1) + ' MB)' : '' }}</button>
-              <button v-if="updates.ready" class="btn primary" @click="restartToUpdate()"><Icon :path="mdiRestart" /> Restart to update</button>
-              <span v-if="updates.lastChecked" class="hint">Last checked {{ new Date(updates.lastChecked).toLocaleString() }}</span>
+            <div v-if="updates.downloading" class="upd-prog">
+              <div class="upd-bar"><i :style="updates.total ? { width: updatePercent + '%' } : undefined" :class="{ idle: !updates.total }" /></div>
+              <div v-if="updates.total" class="upd-meta"><span>{{ megabytes(updates.received) }} of {{ megabytes(updates.total) }} MB</span><span>{{ updatePercent }}%</span></div>
+            </div>
+            <div v-if="updates.error && !updates.checking" class="upd-err">{{ updates.error }}</div>
+            <div class="upd-rows">
+              <div v-for="row in updateRows" :key="row[0]" class="upd-row"><span class="k">{{ row[0] }}</span><span class="v" :class="{ mono: row[2] }">{{ row[1] }}</span></div>
             </div>
           </div>
 
-          <div class="switch-row" style="margin-top: 22px" @click="savePref('autoUpdateCheck', !prefs.autoUpdateCheck)">
-            <div><div class="t">Look for updates after start-up</div><div class="hint">A quiet check a little after the window opens, at most twice a day. Nothing is downloaded or installed until you say so.</div></div>
+          <UpdateNotes v-if="updates.supported" />
+
+          <div class="label" style="margin: 16px 0 8px">Start-up</div>
+          <div class="upd-pref" @click="savePref('autoUpdateCheck', !prefs.autoUpdateCheck)">
+            <span class="t">Look for updates when QueryExe opens</span>
             <span class="switch" :class="{ on: prefs.autoUpdateCheck }"><i /></span>
           </div>
-          <div class="note"><Icon :path="mdiInformationOutline" :size="16" /> A downloaded update is installed when QueryExe restarts. The restart asks about unsaved work first, and your connections and tabs come back.</div>
         </template>
 
         <!-- ================= about ================= -->
@@ -338,6 +353,7 @@ const links = [
             </button>
           </div>
         </template>
+        </div>
       </div>
     </div>
     <template #footer><button class="btn primary" @click="dialogs.settings = false">Done</button></template>
@@ -346,9 +362,13 @@ const links = [
 
 <style scoped>
 .settings { display: grid; grid-template-columns: 210px 1fr; height: 540px; min-height: 0; }
-.page { padding: 22px 28px; overflow: auto; min-width: 0; }
-h3 { font-size: 18px; font-weight: 600; margin-bottom: 18px; }
-.page > .label { margin-bottom: 8px; }
+.page { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.page-head { flex: none; display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 4px 28px; border-bottom: 1px solid var(--border); }
+.page-head .grow { flex: 1; }
+.page-head .search { width: 230px; height: 28px; }
+.body { flex: 1; min-height: 0; overflow: auto; padding: 20px 28px 22px; }
+h3 { font-size: 14px; font-weight: 600; }
+.body > .label { margin-bottom: 8px; }
 .label .hint { font-weight: 400; }
 
 /* theme cards */
@@ -377,10 +397,6 @@ h3 { font-size: 18px; font-weight: 600; margin-bottom: 18px; }
 .sw { width: 40px; height: 40px; border-radius: var(--radius-lg); display: grid; place-items: center; border: 2px solid transparent; }
 .sw:hover { filter: brightness(1.08); }
 .sw.on { outline: 2px solid var(--text-3); outline-offset: 3px; }
-.live { display: flex; align-items: center; gap: 12px; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-side); flex-wrap: wrap; }
-.live .btn { pointer-events: none; }
-.tabdemo { padding: 6px 12px; background: var(--bg); border-top: 2px solid var(--accent); }
-.selrow { padding: 4px 12px; background: var(--bg-selected); }
 
 /* editor */
 .slider { display: flex; align-items: center; gap: 12px; margin: 8px 0 14px; color: var(--text-3); }
@@ -416,19 +432,36 @@ h3 { font-size: 18px; font-weight: 600; margin-bottom: 18px; }
 .note .icon { color: var(--accent); margin-top: 1px; }
 
 /* shortcuts */
-.upd { padding: 16px 18px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-raised); }
-.upd-top { display: flex; align-items: center; gap: 12px; }
-.upd-v { font-size: 22px; font-weight: 600; }
-.upd-state { font-size: 12.5px; color: var(--text-2); }
-.upd-state.ok { color: var(--ok); }
-.upd-state.warn { color: var(--warn); }
-.upd-bar { height: 5px; margin-top: 14px; border-radius: 3px; background: var(--border); overflow: hidden; }
+/* updates: the release notes take what is left and scroll inside their own box, so the page itself never scrolls */
+.body.fill { display: flex; flex-direction: column; overflow: auto; }
+.body.fill > * { flex: none; }
+.body.fill > .notes-wrap { flex: 1; min-height: 150px; }
+.body.fill > .notes-wrap.compact { flex: none; min-height: 0; }
+.upd { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-raised); }
+.upd-top { display: flex; align-items: center; gap: 14px; padding: 14px 16px; }
+.upd-ico { width: 34px; height: 34px; flex: none; display: grid; place-items: center; border: 1px solid var(--border-strong); border-radius: var(--radius); color: var(--text-2); }
+.upd-ico.ok { color: var(--ok); }
+.upd-ico.warn { color: var(--warn); border-color: var(--warn); }
+.upd-ico.bad { color: var(--danger); border-color: var(--danger); }
+.upd-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.upd-text b { font-size: 14px; font-weight: 600; }
+.upd-text span { color: var(--text-2); font-size: 12.5px; }
+.upd-btns { display: flex; gap: 8px; }
+.upd-prog { padding: 0 16px 14px; }
+.upd-bar { height: 5px; border-radius: 3px; background: var(--border); overflow: hidden; }
 .upd-bar i { display: block; height: 100%; background: var(--accent); transition: width 0.2s; }
 .upd-bar i.idle { width: 40%; animation: updslide 1.1s ease-in-out infinite alternate; }
 @keyframes updslide { from { margin-left: 0; } to { margin-left: 60%; } }
-.upd-actions { display: flex; align-items: center; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
-.sc-top { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
-.sc-top .search { flex: 1; margin: 0; }
+.upd-meta { display: flex; justify-content: space-between; margin-top: 6px; color: var(--text-3); font-size: 11.5px; }
+.upd-err { padding: 0 16px 12px; color: var(--danger); font-size: 12px; }
+.upd-rows { border-top: 1px solid var(--border); }
+.upd-row { display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 0 16px; color: var(--text-2); }
+.upd-row + .upd-row { border-top: 1px solid var(--border); }
+.upd-row .k { width: 140px; flex: none; color: var(--text-3); }
+.upd-row .v { flex: 1; color: var(--text); }
+.upd-pref { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-raised); cursor: pointer; }
+.upd-pref:hover { border-color: var(--border-strong); }
+.upd-pref .t { font-weight: 600; }
 .sc-card { border: 1px solid var(--border); background: var(--bg-raised); margin-bottom: 14px; }
 .sc-card header { display: flex; align-items: center; gap: 10px; padding: 9px 14px; background: var(--bg-side); border-bottom: 1px solid var(--border); font-weight: 600; }
 .sc-card header .icon { color: var(--accent); }

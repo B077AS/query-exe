@@ -59,7 +59,9 @@
   border: 1px solid var(--border-strong); border-radius: 3px; background: var(--bg-field); color: var(--on-accent);
 }
 .chk.on { background: var(--accent); border-color: var(--accent); }
-.check-row { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.check-row { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; text-align: left; }
+.check-row:disabled { opacity: 0.5; cursor: default; }
+.check-row:focus-visible .chk { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 /* Switch between views (Columns / Foreign keys / SQL ...): one outlined group, 28px high with the radius of buttons and inputs, a hairline
    between the options. The selected one is told by a neutral fill, no accent and no line. The text keeps its weight, so nothing moves when the selection does. */

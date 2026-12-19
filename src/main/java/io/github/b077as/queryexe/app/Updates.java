@@ -27,8 +27,6 @@ public final class Updates {
 
     private static final Updates INSTANCE = new Updates();
     private static final String SETTING = "update";
-    /** A quiet check is skipped when the last one is younger than this. */
-    private static final long AUTO_EVERY_MS = TimeUnit.HOURS.toMillis(12);
 
     private volatile BiConsumer<String, Object> events = (name, data) -> { };
     private Jpack jpack;
@@ -66,21 +64,18 @@ public final class Updates {
     }
 
     /**
-     * Asks whether a newer release is published. A quiet check ({@code auto}) is skipped when one was made lately, so opening the
-     * app several times a day asks the server once.
+     * Asks whether a newer release is published. The stub makes the request on its own thread (and reuses an answer under a minute
+     * old), so closing the app while it runs leaves nothing to stop here.
      */
-    public Map<String, Object> check(boolean auto) {
+    public Map<String, Object> check() {
         Jpack j = usable();
-        if (auto && System.currentTimeMillis() - lastChecked() < AUTO_EVERY_MS) {
-            return Map.of("skipped", true);
-        }
         try {
             UpdateCheck result = j.check().get(30, TimeUnit.SECONDS);
             JsonObject stored = new JsonObject();
             stored.addProperty("lastChecked", System.currentTimeMillis());
             AppSettings.get().setRaw(SETTING, stored);
             log.info("Update check: installed {}, latest {} (available={})", j.appVersion(), result.version(), result.available());
-            return Map.of("skipped", false, "available", result.available(), "version", String.valueOf(result.version()),
+            return Map.of("available", result.available(), "version", String.valueOf(result.version()),
                     "size", result.downloadSize(), "downloaded", result.downloaded());
         } catch (Exception e) {
             throw failure("Could not check for updates", e);

@@ -9,8 +9,9 @@ import io.github.b077as.jpack.Jpack;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * Shows the main window and tells the jpack stub that it is on screen. The launcher started the client next to itself
- * ({@code Jpack.startNow}) and stays open until it hears this, so there is no moment with nothing on screen between the two.
+ * Shows the main window and tells the jpack stub that it is on screen. Nothing waits for this since the launcher was removed;
+ * it is kept because older installs still start the client through their launcher ({@code Jpack.startNow}), which stays open
+ * until it hears this, so there is no moment with nothing on screen between the two.
  *
  * <p>Said once per run. Without a stub (IDE, {@code java -jar}) only the window is shown. With a stub older than the jpack
  * library, saying it does nothing.
@@ -35,13 +36,13 @@ public final class OnScreen {
 
     /**
      * Tells the stub that the window is on screen without showing it: for a window that already shows its placeholder (Jolt draws it
-     * the moment the window is created), so the launcher hands over to the skeleton instead of waiting for the page. UI thread.
+     * the moment the window is created), so an old launcher hands over to the skeleton instead of waiting for the page. UI thread.
      */
     public static void announce(Application app) {
         if (!Jpack.isAvailable() || !SAID.compareAndSet(false, true)) {
             return;
         }
-        // Queued on the UI thread after show() (or the window's creation), so it is painted before the launcher hears of it and closes.
+        // Queued on the UI thread after show() (or the window's creation), so it is painted before an old launcher hears of it and closes.
         app.dispatch(() -> Thread.ofVirtual().name("jpack-shown").start(OnScreen::tellTheStub));
     }
 
@@ -49,7 +50,7 @@ public final class OnScreen {
         try (Jpack jpack = Jpack.connect()) {
             jpack.notifyShown().get(5, TimeUnit.SECONDS);
         } catch (Exception e) {
-            // The launcher closes on its own after a while; nothing the user needs to see.
+            // An old launcher closes on its own after a while; nothing the user needs to see.
             log.warn("Could not tell the jpack stub that the window is on screen: {}", e.toString());
         }
     }

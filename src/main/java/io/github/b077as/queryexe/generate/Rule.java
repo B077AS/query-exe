@@ -32,6 +32,7 @@ public record Rule(String kind, Map<String, String> options, int nullPercent) {
     public static final String COUNTRY = "country";
     public static final String PHONE = "phone";
     public static final String UUID = "uuid";
+    public static final String HASH = "hash";
     public static final String TEXT = "text";
     public static final String JSON = "json";
     public static final String CONSTANT = "constant";
