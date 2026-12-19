@@ -3,7 +3,7 @@ import {
   mdiChevronDown, mdiChevronRight, mdiScriptTextOutline, mdiCollapseAllOutline, mdiContentCopy, mdiDatabase, mdiDatabaseOutline, mdiDatabasePlusOutline,
   mdiDeleteOutline, mdiFlashOutline, mdiFolderOutline, mdiFolderPlusOutline, mdiFormatListNumbered, mdiInformationOutline, mdiKeyVariant, mdiLanConnect,
   mdiLanDisconnect, mdiLinkVariant, mdiMagnify, mdiPencilOutline, mdiPin, mdiPinOutline, mdiPlay, mdiPlus, mdiRefresh, mdiSortAscending, mdiTable, mdiTableSearch, mdiFilePlusOutline,
-  mdiTableColumn, mdiSortAlphabeticalAscending, mdiPound, mdiFormatText, mdiCircleMultipleOutline, mdiSortNumericDescending, mdiTimelineClockOutline, mdiCodeBraces, mdiTimerOutline, mdiViewAgendaOutline, mdiPaletteOutline, mdiTableMultiple, mdiTablePlus, mdiEyeOutline, mdiClose, mdiArrowLeft, mdiServerNetwork, mdiFolderOpenOutline, mdiGraphOutline, mdiChartLine, mdiDiceMultipleOutline, mdiFilterVariant,
+  mdiTableColumn, mdiSortAlphabeticalAscending, mdiPound, mdiFormatText, mdiCircleMultipleOutline, mdiSortNumericDescending, mdiTimelineClockOutline, mdiCodeBraces, mdiTimerOutline, mdiViewAgendaOutline, mdiPaletteOutline, mdiTableMultiple, mdiTablePlus, mdiEyeOutline, mdiClose, mdiArrowLeft, mdiServerNetwork, mdiFolderOpenOutline, mdiGraphOutline, mdiMonitorDashboard, mdiDiceMultipleOutline, mdiFilterVariant,
 } from '@mdi/js';
 import {
   ContextMenuContent, ContextMenuItem, ContextMenuPortal, ContextMenuRoot, ContextMenuSeparator, ContextMenuSub, ContextMenuSubContent, ContextMenuSubTrigger,
@@ -651,7 +651,7 @@ function dragEnd(): void {
             <ContextMenuItem v-if="!sessionOf(ctx)" class="menu-item" @select="openConnection(infoOf(ctx)!)"><Icon :path="mdiLanConnect" /> Connect</ContextMenuItem>
             <template v-else>
               <ContextMenuItem class="menu-item" @select="newTab(ctx.connectionId!)"><Icon :path="mdiPlay" /> New query</ContextMenuItem>
-              <ContextMenuItem v-if="infoOf(ctx)?.type !== 'SQLite' && infoOf(ctx)?.type !== 'Redis'" class="menu-item" @select="dialogs.monitor = { connectionId: ctx.connectionId! }"><Icon :path="mdiChartLine" /> Server monitor</ContextMenuItem>
+              <ContextMenuItem v-if="infoOf(ctx)?.type !== 'SQLite' && infoOf(ctx)?.type !== 'Redis'" class="menu-item" @select="dialogs.monitor = { connectionId: ctx.connectionId! }"><Icon :path="mdiMonitorDashboard" /> Server monitor</ContextMenuItem>
               <ContextMenuItem class="menu-item" @select="loadTree(sessionOf(ctx)!)"><Icon :path="mdiRefresh" /> Refresh</ContextMenuItem>
               <ContextMenuItem class="menu-item" @select="disconnectNode(ctx)"><Icon :path="mdiLanDisconnect" /> Disconnect</ContextMenuItem>
             </template>

@@ -743,7 +743,8 @@ async function copy(text: string): Promise<void> {
 .look { flex: none; color: var(--text-3); }
 .look:hover, .look[data-state="open"] { color: var(--text); }
 .fq-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
-.popover.fullq { width: 640px; max-width: calc(100vw - 32px); }
+/* :global because the scope attribute lands on Reka's wrapper, not on the content element that carries this class */
+:global(.popover.fullq) { width: 640px; max-width: calc(100vw - 32px); box-sizing: border-box; }
 .popover.fullq .sql { max-height: 320px; }
 .sessions tr.detail > td, .sessions tbody tr.detail:hover > td:not(.g) { height: auto; max-width: none; padding: 14px 18px 16px 36px; background: var(--bg-raised); white-space: normal; border-bottom: 1px solid var(--border-strong); }
 /* the opened row: bordered key/value tables (a tinted label column, like a read-only form). The session on the left; its locks and query on the right */
