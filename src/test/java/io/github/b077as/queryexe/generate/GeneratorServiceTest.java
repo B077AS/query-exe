@@ -226,6 +226,33 @@ class GeneratorServiceTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"H2", "SQLite"})
+    void hashesAreHexOfTheRightLengthAndDistinct(String engine) throws Exception {
+        connect(engine);
+        execute("CREATE TABLE accounts(id INT PRIMARY KEY, pw_hash VARCHAR(64) NOT NULL, file_md5 VARCHAR(32) NOT NULL, sig VARCHAR(128) NOT NULL, short_hash VARCHAR(10))");
+        Map<String, Rule> rules = suggested("accounts");
+        assertEquals(Rule.HASH, rules.get("PW_HASH") != null ? rules.get("PW_HASH").kind() : rules.get("pw_hash").kind());
+        String sig = rules.containsKey("SIG") ? "SIG" : "sig";
+        rules.put(sig, Rule.of(Rule.HASH, "algorithm", "sha512"));
+        Map<?, ?> done = run("accounts", 300, rules);
+        assertEquals("done", done.get("status"), String.valueOf(done.get("error")));
+        assertEquals(300, number("SELECT COUNT(DISTINCT pw_hash) FROM accounts"));
+        assertEquals(0, number("SELECT COUNT(*) FROM accounts WHERE LENGTH(pw_hash) <> 64 OR LENGTH(file_md5) <> 32 OR LENGTH(sig) <> 128"));
+        try (Statement statement = connection.createStatement(); ResultSet rs = statement.executeQuery("SELECT pw_hash FROM accounts")) {
+            while (rs.next()) {
+                assertTrue(rs.getString(1).matches("[0-9a-f]{64}"), rs.getString(1));
+            }
+        }
+
+        Map<String, Rule> tooShort = suggested("accounts");
+        String shortName = tooShort.containsKey("SHORT_HASH") ? "SHORT_HASH" : "short_hash";
+        tooShort.put(shortName, Rule.of(Rule.HASH, "algorithm", "md5"));
+        var refused = assertThrows(IllegalArgumentException.class,
+                () -> service.preview(target("accounts"), new GeneratorService.Settings(5, 5, 1, tooShort)));
+        assertTrue(refused.getMessage().contains("too short"), refused.getMessage());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"H2", "SQLite"})
     void anEmptyParentIsExplainedAndPreviewMatchesTheRun(String engine) throws Exception {
         connect(engine);
         Map<String, Rule> orders = suggested("orders");

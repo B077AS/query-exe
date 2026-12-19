@@ -6,6 +6,7 @@ import { api, type ConnectionForm, type DriverInfo, type SshForm } from '../api'
 import { app, dialogs, reloadConnections } from '../store';
 import { errorText, fail, toast } from '../ui';
 import AppDialog from './AppDialog.vue';
+import Check from './Check.vue';
 import Icon from './Icon.vue';
 import Seg from './Seg.vue';
 
@@ -272,21 +273,12 @@ async function chooseDriver(d: DriverInfo): Promise<void> {
           </div>
         </div>
       </div>
-      <label v-if="hasCredentials" class="check-row" @click.prevent="form.savePassword = !form.savePassword">
-        <span class="chk" :class="{ on: form.savePassword }"><Icon v-if="form.savePassword" :path="mdiCheck" :size="11" /></span>
-        Save the password in the system credential store
-      </label>
-      <label v-if="!fileBased" class="check-row" @click.prevent="useUrl = !useUrl">
-        <span class="chk" :class="{ on: useUrl }"><Icon v-if="useUrl" :path="mdiCheck" :size="11" /></span>
-        {{ keyValue ? 'Use a connection URL (needed for TLS)' : 'Use a custom JDBC URL' }}
-      </label>
+      <Check v-if="hasCredentials" v-model="form.savePassword">Save the password in the system credential store</Check>
+      <Check v-if="!fileBased" v-model="useUrl">{{ keyValue ? 'Use a connection URL (needed for TLS)' : 'Use a custom JDBC URL' }}</Check>
     </div>
 
     <div class="pane" :class="{ off: tab !== 'ssh' }">
-      <label class="check-row" @click.prevent="ssh.enabled = !ssh.enabled">
-        <span class="chk" :class="{ on: ssh.enabled }"><Icon v-if="ssh.enabled" :path="mdiCheck" :size="11" /></span>
-        Connect through an SSH tunnel
-      </label>
+      <Check v-model="ssh.enabled">Connect through an SSH tunnel</Check>
       <template v-if="ssh.enabled">
         <div class="row">
           <div class="field"><label>SSH host</label><input v-model="ssh.host" class="input mono" placeholder="bastion.example.com" /></div>

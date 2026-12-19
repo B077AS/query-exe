@@ -117,8 +117,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
           <button class="ib" :disabled="current.running || current.tx.pending === 0" :title="current.tx.pending > 0 ? 'Roll back: undo the changes that are not committed' : 'Roll back (nothing is waiting)'" @click="finishTx(current, false)"><Icon :path="mdiUndo" /></button>
         </template>
         <span class="sp" />
-        <button v-if="closed" class="btn" :disabled="app.connecting[closed.id]" :title="`Connect to ${closed.name}`" @click="connect(closed)">
-          <Icon :path="app.connecting[closed.id] ? mdiLoading : mdiPowerPlugOutline" :class="{ spin: app.connecting[closed.id] }" />Connect
+        <button v-if="closed" class="connect" :disabled="app.connecting[closed.id]" :title="`Connect to ${closed.name}`" @click="connect(closed)">
+          <Icon :path="app.connecting[closed.id] ? mdiLoading : mdiPowerPlugOutline" :class="{ spin: app.connecting[closed.id] }" />{{ app.connecting[closed.id] ? 'Connecting' : 'Connect' }}
         </button>
         <i v-if="closed" class="vsep" />
         <button class="ib" title="Open file (Ctrl+O)" :disabled="!current" @click="view()?.openFile()"><Icon :path="mdiFolderOpenOutline" /></button>
@@ -186,6 +186,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 .tools > .sp { flex: 1; }
 .tools .play { color: var(--ok); }
 .tools .vsep { height: 16px; margin: 0 2px; }
+.connect { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 9px; border-radius: var(--radius); color: var(--text-2); }
+.connect:hover:not(:disabled) { background: var(--bg-hover); color: var(--text); }
+.connect:disabled { opacity: 0.6; cursor: default; }
 @container (max-width: 940px) {
   .tools .kbd { display: none; }
 }

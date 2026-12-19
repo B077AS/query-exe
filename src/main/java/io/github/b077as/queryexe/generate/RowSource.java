@@ -283,7 +283,7 @@ final class RowSource {
                     if (field.column.name().equals(name)) {
                         positions.add(i);
                         String kind = field.rule.kind();
-                        distinctAlready |= kind.equals(Rule.SEQUENCE) || kind.equals(Rule.UUID) || (kind.equals(Rule.EMAIL) && set.size() == 1)
+                        distinctAlready |= kind.equals(Rule.SEQUENCE) || kind.equals(Rule.UUID) || kind.equals(Rule.HASH) || (kind.equals(Rule.EMAIL) && set.size() == 1)
                                 || (set.size() == 1 && keys.stream().anyMatch(k -> k.cursor >= 0 && k.positions.contains(positionOf(name))));
                     }
                 }
@@ -374,6 +374,7 @@ final class RowSource {
                 yield (row, random) -> new java.util.UUID(random.nextLong() & 0xffffffffffff0fffL | 0x4000L,
                         random.nextLong() & 0x3fffffffffffffffL | 0x8000000000000000L).toString();
             }
+            case Rule.HASH -> hashes(column, rule);
             case Rule.TEXT -> {
                 int length = column.size() > 0 ? Math.min(column.size(), 12) : 12;
                 yield (row, random) -> letters(random, length);
@@ -389,6 +390,36 @@ final class RowSource {
                 yield (row, random) -> value;
             }
             default -> throw invalid(column, "has an unknown generator: " + rule.kind());
+        };
+    }
+
+    /** The hex digest of random bytes: it looks like a stored password hash or checksum and is never reversible to anything real. */
+    private Value hashes(Column column, Rule rule) {
+        String algorithm = rule.option("algorithm", "sha256").toLowerCase(Locale.ROOT);
+        String javaName = switch (algorithm) {
+            case "md5" -> "MD5";
+            case "sha1" -> "SHA-1";
+            case "sha256" -> "SHA-256";
+            case "sha512" -> "SHA-512";
+            default -> throw invalid(column, "has an unknown hash algorithm: " + algorithm);
+        };
+        int length = switch (algorithm) {
+            case "md5" -> 32;
+            case "sha1" -> 40;
+            case "sha256" -> 64;
+            default -> 128;
+        };
+        if (column.size() > 0 && column.size() < length && column.category() == Category.TEXT) {
+            throw invalid(column, "is too short for a " + algorithm.toUpperCase(Locale.ROOT) + " hash (" + length + " characters)");
+        }
+        return (row, random) -> {
+            byte[] seed = new byte[16];
+            random.nextBytes(seed);
+            try {
+                return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance(javaName).digest(seed));
+            } catch (java.security.NoSuchAlgorithmException e) {
+                throw new IllegalStateException(e);
+            }
         };
     }
 

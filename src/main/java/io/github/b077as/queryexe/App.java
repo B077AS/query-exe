@@ -28,6 +28,7 @@ import io.github.b077as.queryexe.app.Async;
 import io.github.b077as.queryexe.app.ErrorPage;
 import io.github.b077as.queryexe.app.OnScreen;
 import io.github.b077as.queryexe.app.PageRpc;
+import io.github.b077as.queryexe.app.ReleaseNotes;
 import io.github.b077as.queryexe.app.Updates;
 import io.github.b077as.queryexe.app.Params;
 import io.github.b077as.queryexe.app.Skeleton;
@@ -97,6 +98,8 @@ public class App {
     private static final Set<String> TREE_MODES = Set.of("all", "focus");
     private static final Set<String> SYNTAX_PALETTES = Set.of("auto", "classic", "vivid", "intellij");
 
+    private static final ReleaseNotes RELEASE_NOTES = new ReleaseNotes();
+
     private final Application app;
     private final boolean dev;
     private final boolean smoke;
@@ -156,7 +159,7 @@ public class App {
         options = options.withPlaceholder(Skeleton.of(saved.getScheme(), savedSidebarWidth(), SHOW_ANYWAY_AFTER));
         WebWindow window = app.createWindow(options);
         if (window.isShowingPlaceholder()) {
-            OnScreen.announce(app); // the launcher hands over to the skeleton instead of waiting for the page
+            OnScreen.announce(app); // the skeleton is announced instead of waiting for the page
         }
         showAnywayLater(app, window);
         // true from the moment a page may have been here before the one that loads
@@ -394,7 +397,7 @@ public class App {
                 "java", System.getProperty("java.version") + " (" + System.getProperty("java.vendor") + ")",
                 "jolt", property("app.jolt.version", "unknown")));
         // The page has its content on screen: now the window can appear without a blank flash.
-        // OnScreen also tells the launcher, which waits for that to close.
+        // OnScreen also tells the stub (only an old launcher waits for it).
         rpc.on("window.ready", JsonObject.class, params -> {
             OnScreen.show(app, window);
             // whatever loads after this one replaces a page that was in use
@@ -445,7 +448,8 @@ public class App {
         Updates updates = Updates.get();
         updates.sendEventsTo(rpc::emit);
         rpc.on("update.status", JsonObject.class, params -> updates.status());
-        rpc.on("update.check", JsonObject.class, params -> updates.check(Params.bool(params, "auto")));
+        rpc.on("update.check", JsonObject.class, params -> updates.check());
+        rpc.on("update.notes", JsonObject.class, params -> Map.of("releases", RELEASE_NOTES.releases(Params.bool(params, "refresh"))));
         rpc.on("update.download", JsonObject.class, params -> updates.download());
         rpc.on("update.restart", JsonObject.class, params -> {
             updates.restartAfterExit();

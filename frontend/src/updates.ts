@@ -5,7 +5,7 @@ import { mayQuitNow } from './store';
 import { changeToast, dismissToast, errorText, fail, prefs, toast } from './ui';
 
 // Updating the installed copy (jpack, on the Java side). Nothing happens by itself except one quiet look for a newer release a while
-// after start-up, at most twice a day; downloading and restarting are always the user's decision.
+// after start-up, on every launch; downloading and restarting are always the user's decision.
 
 export const updates = reactive({
   /** False in a build folder, or a copy whose folder cannot be written to; `reason` says which. */
@@ -63,8 +63,7 @@ export async function checkForUpdate(auto = false): Promise<void> {
   updates.checking = true;
   updates.error = '';
   try {
-    const r = await api.updateCheck(auto);
-    if (r.skipped) return;
+    const r = await api.updateCheck();
     updates.lastChecked = Date.now();
     updates.available = !!r.available;
     updates.latest = r.version ?? '';
@@ -138,5 +137,30 @@ export async function restartToUpdate(): Promise<void> {
     await api.updateRestart();
   } catch (e) {
     fail('Could not restart', e);
+  }
+}
+
+// ---- release notes (the published GitHub releases, shown in Settings → Updates)
+
+export interface ReleaseNote {
+  version: string;
+  date: string;
+  body: string;
+  url: string;
+}
+
+export const notes = reactive({ loading: false, loaded: false, error: '', releases: [] as ReleaseNote[] });
+
+export async function loadNotes(refresh = false): Promise<void> {
+  if (notes.loading || (notes.loaded && !refresh)) return;
+  notes.loading = true;
+  notes.error = '';
+  try {
+    notes.releases = (await api.updateNotes(refresh)).releases;
+    notes.loaded = true;
+  } catch (e) {
+    notes.error = errorText(e);
+  } finally {
+    notes.loading = false;
   }
 }

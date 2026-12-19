@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { mdiCheck, mdiCodeBraces, mdiDeleteOutline, mdiLinkVariant, mdiLinkVariantPlus, mdiPlus, mdiTable, mdiTableColumn } from '@mdi/js';
+import { mdiCodeBraces, mdiDeleteOutline, mdiLinkVariant, mdiLinkVariantPlus, mdiPlus, mdiTable, mdiTableColumn } from '@mdi/js';
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
 import { api, type ForeignKeyDef, type TableDraft } from '../api';
 import { app, dialogs, refreshContainer } from '../store';
 import { errorText, fail, toast } from '../ui';
 import AppDialog from './AppDialog.vue';
+import Check from './Check.vue';
 import Icon from './Icon.vue';
 import Pick from './Pick.vue';
 import TypeInput from './TypeInput.vue';
@@ -199,10 +200,10 @@ async function save(): Promise<void> {
                 <td class="g">{{ i + 1 }}</td>
                 <td><input v-model="c.name" class="input mono" placeholder="name" /></td>
                 <td><TypeInput v-model="c.type" :options="dataTypes" /></td>
-                <td class="c"><button class="chk" :class="{ on: c.primaryKey }" @click="c.primaryKey = !c.primaryKey; if (c.primaryKey) c.notNull = true"><Icon v-if="c.primaryKey" :path="mdiCheck" :size="11" /></button></td>
-                <td class="c"><button class="chk" :class="{ on: c.notNull }" :disabled="c.primaryKey" @click="c.notNull = !c.notNull"><Icon v-if="c.notNull" :path="mdiCheck" :size="11" /></button></td>
-                <td class="c"><button class="chk" :class="{ on: c.unique }" @click="c.unique = !c.unique"><Icon v-if="c.unique" :path="mdiCheck" :size="11" /></button></td>
-                <td class="c"><button class="chk" :class="{ on: c.autoIncrement }" @click="c.autoIncrement = !c.autoIncrement"><Icon v-if="c.autoIncrement" :path="mdiCheck" :size="11" /></button></td>
+                <td class="c"><Check :model-value="c.primaryKey" @update:model-value="(v) => { c.primaryKey = v; if (v) c.notNull = true; }" /></td>
+                <td class="c"><Check v-model="c.notNull" :disabled="c.primaryKey" /></td>
+                <td class="c"><Check v-model="c.unique" /></td>
+                <td class="c"><Check v-model="c.autoIncrement" /></td>
                 <td><input v-model="c.defaultValue" class="input mono" placeholder="—" /></td>
                 <td><button class="ib sm" title="Remove column" @click="removeColumn(i)"><Icon :path="mdiDeleteOutline" /></button></td>
               </tr>
@@ -257,8 +258,7 @@ async function save(): Promise<void> {
 .cols, .sqlbox { min-height: 0; border: 1px solid var(--border); border-radius: var(--radius); overflow: auto; }
 .sqlbox { flex: 1; }
 .c { text-align: center; width: 62px; }
-td.c .chk { cursor: pointer; }
-.chk:disabled { opacity: 0.5; }
+td.c .check-row { vertical-align: middle; }
 .sqlbox { background: var(--bg); padding: 10px; }
 pre { margin: 0; font-size: 12px; white-space: pre-wrap; user-select: text; }
 </style>

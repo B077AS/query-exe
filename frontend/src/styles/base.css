@@ -18,8 +18,8 @@ svg { flex: none; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 ::selection { background: color-mix(in srgb, var(--accent) 30%, transparent); }
 
-/* thin, flat scrollbars (WebView2 and WebKitGTK both honour these) */
-* { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+/* thin, flat scrollbars with no arrow buttons. Do not add scrollbar-width / scrollbar-color: in Chromium they switch the styling below off and the native arrows come back. */
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 5px; border: 2px solid transparent; background-clip: content-box; }
+::-webkit-scrollbar-thumb:hover { background: var(--text-3); background-clip: content-box; }
 ::-webkit-scrollbar-corner { background: transparent; }
