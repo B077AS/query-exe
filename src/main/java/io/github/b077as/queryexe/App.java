@@ -28,6 +28,7 @@ import io.github.b077as.queryexe.app.Async;
 import io.github.b077as.queryexe.app.ErrorPage;
 import io.github.b077as.queryexe.app.OnScreen;
 import io.github.b077as.queryexe.app.PageRpc;
+import io.github.b077as.queryexe.app.ReleaseNotes;
 import io.github.b077as.queryexe.app.Updates;
 import io.github.b077as.queryexe.app.Params;
 import io.github.b077as.queryexe.app.Skeleton;
@@ -96,6 +97,8 @@ public class App {
     private static final Set<String> CONNECTION_VIEWS = Set.of("grid", "list");
     private static final Set<String> TREE_MODES = Set.of("all", "focus");
     private static final Set<String> SYNTAX_PALETTES = Set.of("auto", "classic", "vivid", "intellij");
+
+    private static final ReleaseNotes RELEASE_NOTES = new ReleaseNotes();
 
     private final Application app;
     private final boolean dev;
@@ -445,7 +448,8 @@ public class App {
         Updates updates = Updates.get();
         updates.sendEventsTo(rpc::emit);
         rpc.on("update.status", JsonObject.class, params -> updates.status());
-        rpc.on("update.check", JsonObject.class, params -> updates.check(Params.bool(params, "auto")));
+        rpc.on("update.check", JsonObject.class, params -> updates.check());
+        rpc.on("update.notes", JsonObject.class, params -> Map.of("releases", RELEASE_NOTES.releases(Params.bool(params, "refresh"))));
         rpc.on("update.download", JsonObject.class, params -> updates.download());
         rpc.on("update.restart", JsonObject.class, params -> {
             updates.restartAfterExit();
