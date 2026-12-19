@@ -114,7 +114,7 @@ defineExpose({ focus: () => { input.value?.focus(); input.value?.select(); } });
 </template>
 
 <style scoped>
-.find { position: absolute; top: 8px; right: 22px; z-index: 6; display: flex; gap: 2px; align-items: flex-start; padding: 6px 8px 6px 4px; background: var(--bg-raised); border: 1px solid var(--border-strong); border-top: 0; box-shadow: var(--shadow); }
+.find { position: absolute; top: 8px; right: 22px; z-index: 6; display: flex; gap: 2px; align-items: flex-start; padding: 6px 8px 6px 4px; background: var(--bg-raised); border: 1px solid var(--border-strong); box-shadow: var(--shadow); }
 .toggle { width: 22px; height: 28px; display: grid; place-items: center; color: var(--text-2); flex: none; }
 .toggle:hover { color: var(--text); background: var(--bg-hover); }
 .rows { display: flex; flex-direction: column; gap: 6px; }

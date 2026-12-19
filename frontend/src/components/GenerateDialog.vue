@@ -50,6 +50,7 @@ const presets = [
 ];
 
 const SPREADS = [{ value: 'even', label: 'Even' }, { value: 'skewed', label: 'Skewed' }, { value: 'heavy', label: 'Heavily skewed' }];
+const HASHES = [{ value: 'md5', label: 'MD5' }, { value: 'sha1', label: 'SHA-1' }, { value: 'sha256', label: 'SHA-256' }, { value: 'sha512', label: 'SHA-512' }];
 const ORDERS = [{ value: 'random', label: 'Random' }, { value: 'ordered', label: 'In order' }];
 
 // ---- generators ---------------------------------------------------------------------------------------------------
@@ -58,7 +59,7 @@ const LABELS: Record<string, string> = {
   database: 'Left to the database', null: 'Always NULL', fk: 'Existing keys', sequence: 'Sequence', integer: 'Whole number',
   decimal: 'Decimal number', boolean: 'True or false', date: 'Date in a range', time: 'Time of day', list: 'Weighted list',
   words: 'Words', name: 'Full name', firstName: 'First name', lastName: 'Last name', email: 'Email address', city: 'City',
-  country: 'Country', phone: 'Phone number', uuid: 'UUID', text: 'Random letters', json: 'JSON object', constant: 'Same value',
+  country: 'Country', phone: 'Phone number', uuid: 'UUID', hash: 'Hash', text: 'Random letters', json: 'JSON object', constant: 'Same value',
 };
 const HINTS: Record<string, string> = {
   database: 'The column is not sent in the insert, so the database fills it.',
@@ -67,6 +68,7 @@ const HINTS: Record<string, string> = {
   integer: 'A skewed spread makes low numbers far more common.',
   decimal: 'Stays within the precision of the column.',
   list: 'Weights decide how selective a filter on this column is, which changes whether an index gets used.',
+  hash: 'Hex digest of random bytes, like a stored password hash or a checksum. Not the hash of anything real. MD5 is 32 characters, SHA-1 40, SHA-256 64, SHA-512 128.',
   date: 'In order gives newer rows later dates, like a log. Random scatters them across the table.',
 };
 
@@ -85,6 +87,7 @@ function defaults(kind: string): Record<string, string> {
     case 'sequence': return column.value && /int|serial|number/i.test(column.value.type) ? { start: '' } : { pattern: '{n}' };
     case 'list': return { values: '1\t' };
     case 'words': return { min: '1', max: '3' };
+    case 'hash': return { algorithm: 'sha256' };
     case 'constant': return { value: '' };
     default: return {};
   }
@@ -132,6 +135,7 @@ function summary(c: GenColumn): string {
     case 'sequence': return o.pattern ? `Sequence ${o.pattern}` : 'Sequence';
     case 'list': return `List of ${(o.values ?? '').split('\n').filter(Boolean).length}`;
     case 'words': return `Words, ${o.min} to ${o.max}`;
+    case 'hash': return (o.algorithm || 'sha256').toUpperCase() + ' hash';
     case 'constant': return `Always "${o.value ?? ''}"`;
     default: return LABELS[r.kind] ?? r.kind;
   }
@@ -473,6 +477,12 @@ const title = computed(() => (phase.value === 'setup' ? 'Generate data' : phase.
               </div>
             </div>
           </template>
+          <div v-if="rule.kind === 'hash'" class="field">
+            <span class="label">Algorithm</span>
+            <div class="choices">
+              <button v-for="o in HASHES" :key="o.value" class="btn sm" :class="{ on: (rule.options.algorithm || 'sha256') === o.value }" :aria-pressed="(rule.options.algorithm || 'sha256') === o.value" @click="rule.options.algorithm = o.value">{{ o.label }}</button>
+            </div>
+          </div>
           <label v-if="rule.kind === 'boolean'" class="field"><span class="label">Share of true (%)</span><input v-model="rule.options.truePercent" class="input mono" inputmode="numeric" /></label>
           <template v-if="rule.kind === 'sequence'">
             <label v-if="'pattern' in rule.options" class="field"><span class="label">Pattern, with {n} or {0000} for the number</span><input v-model="rule.options.pattern" class="input mono" /></label>
