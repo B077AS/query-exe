@@ -46,3 +46,4 @@ src/main/resources/ui/
 vite.log
 /docs/
 /launcher/dependency-reduced-pom.xml
+/logs/

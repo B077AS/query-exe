@@ -85,7 +85,7 @@ export const dialogs = reactive({
   password: null as null | { info: ConnectionInfo; error: string },
   settings: false,
   /** Which page of the settings window is showing. */
-  settingsSection: 'appearance' as 'appearance' | 'editor' | 'connections' | 'shortcuts' | 'about',
+  settingsSection: 'appearance' as 'appearance' | 'editor' | 'connections' | 'shortcuts' | 'updates' | 'about',
   tableEditor: null as null | { connectionId: string; container: string; table?: string },
   tableInfo: null as null | { connectionId: string; container: string; table: string },
   columnInfo: null as null | { connectionId: string; container: string; table: string; column: string },
@@ -170,7 +170,7 @@ export async function connect(info: ConnectionInfo, password?: string, remember?
       return false;
     }
     dialogs.password = null;
-    openSession(info);
+    await openSession(info); // in the one-connection mode this waits for the tree, so the row says "connecting…" meanwhile
     return true;
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
@@ -183,7 +183,7 @@ export async function connect(info: ConnectionInfo, password?: string, remember?
   }
 }
 
-function openSession(info: ConnectionInfo, showTab = true): void {
+function openSession(info: ConnectionInfo, showTab = true): Promise<void> | void {
   let session = app.sessions[info.id];
   if (!session) {
     session = { connectionId: info.id, info, tree: null, loadingTree: false, current: null };
@@ -192,9 +192,20 @@ function openSession(info: ConnectionInfo, showTab = true): void {
   }
   session.info = { ...info, connected: true };
   app.selected = info.id;
-  if (prefs.treeMode === 'focus') app.focused = info.id;
-  void loadTree(session);
-  if (showTab) showTabFor(info.id);
+  const loading = loadTree(session);
+  if (prefs.treeMode !== 'focus' || !showTab) {
+    // all-connections mode, or a page that comes back to connections already open: the tree fills in place
+    if (prefs.treeMode === 'focus') app.focused = info.id;
+    if (showTab) showTabFor(info.id);
+    return;
+  }
+  // one-connection mode, a fresh connect: the list stays (the row says "connecting…") until the structure is there, then the
+  // view, the tab and the focus arrive together instead of a lone row and an empty editor first
+  return loading.then(() => {
+    if (app.sessions[info.id] !== session) return; // disconnected while it loaded
+    app.focused = info.id;
+    showTabFor(info.id);
+  });
 }
 
 /**
@@ -543,6 +554,11 @@ async function mayQuit(request: CloseRequest): Promise<boolean> {
   if (lines.length > 0 || app.tabs.some((t) => t.tx.manual && t.tx.pending > 0)) request.bringToFront();
   if (lines.length > 0 && !(await confirm('Quit QueryExe?', `Quitting loses this work:\n${lines.join('\n')}`, 'Quit', true))) return false;
   return settleTransactions(app.tabs, 'Quit QueryExe?', 'quit');
+}
+
+/** The questions the window asks before it closes, for a restart that closes it too (an update). True = go ahead. */
+export function mayQuitNow(): Promise<boolean> {
+  return mayQuit({ bringToFront() {} });
 }
 
 /** From here on Java asks the page before the window closes. Called once the tabs are on screen: before that nothing can be lost. */

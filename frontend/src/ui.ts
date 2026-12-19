@@ -8,15 +8,26 @@ export interface Toast {
   kind: 'info' | 'ok' | 'error';
   title: string;
   text?: string;
+  /** Buttons under the text. A toast with buttons stays until it is dismissed or acted on. */
+  actions?: { label: string; run: () => void; primary?: boolean }[];
+  /** 0 to 1 draws a progress bar; null a bar that has no end yet. */
+  progress?: number | null;
 }
 
 export const toasts = reactive<Toast[]>([]);
 let nextToast = 1;
 
-export function toast(kind: Toast['kind'], title: string, text?: string): void {
-  const item: Toast = { id: nextToast++, kind, title, text };
+export function toast(kind: Toast['kind'], title: string, text?: string, extra?: Pick<Toast, 'actions' | 'progress'>): number {
+  const item: Toast = { id: nextToast++, kind, title, text, ...extra };
   toasts.push(item);
-  setTimeout(() => dismissToast(item.id), kind === 'error' ? 9000 : 4000);
+  if (!extra?.actions && extra?.progress === undefined) setTimeout(() => dismissToast(item.id), kind === 'error' ? 9000 : 4000);
+  return item.id;
+}
+
+/** Changes a toast that is still on screen (a download's progress, the buttons that come when it is done). */
+export function changeToast(id: number, patch: Partial<Omit<Toast, 'id'>>): void {
+  const item = toasts.find((t) => t.id === id);
+  if (item) Object.assign(item, patch);
 }
 
 export function dismissToast(id: number): void {
@@ -89,6 +100,8 @@ const saved = window.__QUERYEXE__?.ui ?? {};
 export const prefs = reactive({
   treeWidth: typeof saved.treeWidth === 'number' ? saved.treeWidth : 256,
   resultHeight: typeof saved.resultHeight === 'number' ? saved.resultHeight : 300,
+  /** Look for a new release a while after start-up (at most twice a day). */
+  autoUpdateCheck: saved.autoUpdateCheck !== false,
   connectionsView: (saved.connectionsView === 'list' ? 'list' : 'grid') as 'grid' | 'list',
   editorFontSize: typeof saved.editorFontSize === 'number' ? saved.editorFontSize : 13,
   wordWrap: saved.wordWrap === true,

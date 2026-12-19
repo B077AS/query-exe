@@ -73,17 +73,17 @@ export async function loadKeys(session: Session, database: number, restart = fal
   }
 }
 
-/** Asks the server for keys matching what was typed, so that keys not loaded yet are found too. */
-export async function searchKeys(session: Session, database: number, text: string): Promise<void> {
+/** Asks the server for keys matching any of the filter's terms, so that keys not loaded yet are found too. */
+export async function searchKeys(session: Session, database: number, terms: string[]): Promise<void> {
   const state = session.redis?.loaded[database];
-  if (!state || text === '') return;
+  if (!state || terms.length === 0) return;
   // plain text means "contains"; a pattern is passed on as it is
-  const match = /[*?[]/.test(text) ? text : `*${text.replace(/\\/g, '\\\\')}*`;
+  const matches = terms.map((text) => (/[*?[]/.test(text) ? text : `*${text.replace(/\\/g, '\\\\')}*`));
   state.loading = true;
   try {
-    const batch = await api.redisKeys(session.connectionId, database, '0', match);
-    state.keys = merge(state.keys, batch.keys);
-    state.partialSearch = batch.cursor !== '0';
+    const batches = await Promise.all(matches.map((match) => api.redisKeys(session.connectionId, database, '0', match)));
+    for (const batch of batches) state.keys = merge(state.keys, batch.keys);
+    state.partialSearch = batches.some((batch) => batch.cursor !== '0');
   } catch (e) {
     fail('Could not search the keys', e);
   } finally {
@@ -102,6 +102,12 @@ export function keyFilter(text: string): (name: string) => boolean {
   } catch {
     return (name) => name.toLowerCase().includes(q);
   }
+}
+
+/** Whether a key passes any of several filter terms. */
+export function keyFilters(terms: string[]): (name: string) => boolean {
+  const fs = terms.map(keyFilter);
+  return (name) => fs.some((f) => f(name));
 }
 
 /** The command that shows the value of a key. Long lists, sorted sets and streams show their first thousand entries. */
