@@ -15,10 +15,8 @@
         <maven.compiler.release>25</maven.compiler.release>
         <jolt.version>0.5.3</jolt.version>
         <!-- Do not add a property called jpack.version: it is the jpack plugin's own `version` parameter and would replace the release version. -->
-        <!-- Keep the plugin (it bundles the stub) and jpack-api on the same release: notifyShown needs a stub from 0.1.3 on, and
-             launcher/pom.xml has its own jpack.api.version. -->
+        <!-- Keep the plugin (it bundles the stub) and jpack-api on the same release: notifyShown needs a stub from 0.1.3 on. -->
         <jpack.plugin.version>0.1.3</jpack.plugin.version>
-        <!-- Jpack.notifyShown: the launcher closes once the client's window is on screen. -->
         <jpack.api.version>0.1.3</jpack.api.version>
         <queryexe.dev>false</queryexe.dev>
         <queryexe.data></queryexe.data>
@@ -251,9 +249,9 @@
 
     <profiles>
         <profile>
-            <!-- The self-updating install, built with jpack (settings in src/jpack/jpack.json): a jlink Java runtime shared by the
-                 launcher and the client, the install folder, the release files and, on Linux, the AppImage. It builds for the machine
-                 it runs on. Needs the fat jar (mvn package builds it first) and the launcher jar (mvn -f launcher/pom.xml package):
+            <!-- The self-updating install, built with jpack (settings in src/jpack/jpack.json): a jlink Java runtime, the
+                 install folder, the release files and, on Linux, the AppImage. It builds for the machine
+                 it runs on. Needs the fat jar (mvn package builds it first):
                  mvn clean package -Pjpack -DskipTests
                  -> target/jpack/image/<platform>/ (the install folder), target/jpack/release/ (what a GitHub release carries) -->
             <id>jpack</id>

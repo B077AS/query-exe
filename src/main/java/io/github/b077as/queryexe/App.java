@@ -156,7 +156,7 @@ public class App {
         options = options.withPlaceholder(Skeleton.of(saved.getScheme(), savedSidebarWidth(), SHOW_ANYWAY_AFTER));
         WebWindow window = app.createWindow(options);
         if (window.isShowingPlaceholder()) {
-            OnScreen.announce(app); // the launcher hands over to the skeleton instead of waiting for the page
+            OnScreen.announce(app); // the skeleton is announced instead of waiting for the page
         }
         showAnywayLater(app, window);
         // true from the moment a page may have been here before the one that loads
@@ -394,7 +394,7 @@ public class App {
                 "java", System.getProperty("java.version") + " (" + System.getProperty("java.vendor") + ")",
                 "jolt", property("app.jolt.version", "unknown")));
         // The page has its content on screen: now the window can appear without a blank flash.
-        // OnScreen also tells the launcher, which waits for that to close.
+        // OnScreen also tells the stub (only an old launcher waits for it).
         rpc.on("window.ready", JsonObject.class, params -> {
             OnScreen.show(app, window);
             // whatever loads after this one replaces a page that was in use

@@ -151,7 +151,15 @@ const links = [
       </nav>
 
       <div class="page">
-        <h3>{{ heading }}</h3>
+        <div class="page-head">
+          <h3>{{ heading }}</h3>
+          <template v-if="section === 'shortcuts'">
+            <span class="grow" />
+            <span class="hint">{{ shortcutCount }} shortcuts</span>
+            <label class="search"><Icon :path="mdiMagnify" /><input v-model="query" placeholder="Find a shortcut" /></label>
+          </template>
+        </div>
+        <div class="body">
 
         <!-- ================= appearance ================= -->
         <template v-if="section === 'appearance'">
@@ -181,15 +189,6 @@ const links = [
           <div class="switch-row" style="margin-top: 22px" @click="savePref('tabStrip', !prefs.tabStrip)">
             <div><div class="t">Colour strip on query tabs</div><div class="hint">A coloured bar on the active tab, in the colour of its connection or folder.</div></div>
             <span class="switch" :class="{ on: prefs.tabStrip }"><i /></span>
-          </div>
-
-          <div class="label" style="margin-top: 22px">Preview</div>
-          <div class="live">
-            <span class="btn primary">Primary action</span>
-            <span class="btn">Button</span>
-            <span class="tabdemo">Query 1</span>
-            <span class="badge">PG</span>
-            <span class="selrow">Selected row</span>
           </div>
         </template>
 
@@ -261,10 +260,6 @@ const links = [
 
         <!-- ================= shortcuts ================= -->
         <template v-else-if="section === 'shortcuts'">
-          <div class="sc-top">
-            <label class="search"><Icon :path="mdiMagnify" /><input v-model="query" placeholder="Find a shortcut" /></label>
-            <span class="hint">{{ shortcutCount }} shortcuts</span>
-          </div>
           <section v-for="g in shown" :key="g.title" class="sc-card">
             <header><Icon :path="g.icon" :size="17" />{{ g.title }}</header>
             <div v-for="[what, keys, joiner] in g.items" :key="what" class="sc-row">
@@ -277,40 +272,34 @@ const links = [
 
         <!-- ================= updates ================= -->
         <template v-else-if="section === 'updates'">
-          <div class="upd">
-            <div class="upd-top">
-              <div>
-                <div class="upd-v mono">{{ updates.current || version }}</div>
-                <div class="hint">Installed version</div>
-              </div>
-              <span class="grow" />
-              <div class="upd-state" :class="{ ok: !updates.available && !updates.ready, warn: updates.available || !!updates.ready }">
-                <template v-if="!updates.supported">{{ updates.reason || 'Updates are not available here.' }}</template>
-                <template v-else-if="updates.ready">Version {{ updates.ready }} is downloaded</template>
-                <template v-else-if="updates.downloading">Downloading {{ updates.latest }}…</template>
-                <template v-else-if="updates.available">Version {{ updates.latest }} is available</template>
-                <template v-else-if="updates.checking">Looking for updates…</template>
-                <template v-else-if="updates.lastChecked">Up to date</template>
-                <template v-else>Not checked yet</template>
-              </div>
-            </div>
-
-            <div v-if="updates.downloading" class="upd-bar"><i :style="updates.total ? { width: Math.round((updates.received / updates.total) * 100) + '%' } : undefined" :class="{ idle: !updates.total }" /></div>
-            <div v-if="updates.error" class="error-text" style="margin-top: 8px">{{ updates.error }}</div>
-
-            <div class="upd-actions">
-              <button class="btn" :disabled="!updates.supported || updates.checking || updates.downloading" @click="checkForUpdate()"><Icon :path="mdiRefresh" :class="{ spin: updates.checking }" /> Check for updates</button>
-              <button v-if="updates.available && !updates.ready" class="btn primary" :disabled="updates.downloading" @click="downloadUpdate()"><Icon :path="mdiDownloadOutline" /> Download{{ updates.size ? ' (' + (updates.size / 1048576).toFixed(1) + ' MB)' : '' }}</button>
-              <button v-if="updates.ready" class="btn primary" @click="restartToUpdate()"><Icon :path="mdiRestart" /> Restart to update</button>
-              <span v-if="updates.lastChecked" class="hint">Last checked {{ new Date(updates.lastChecked).toLocaleString() }}</span>
-            </div>
+          <div class="label">Installed version</div>
+          <div class="upd-v mono">{{ updates.current || version }}</div>
+          <div class="upd-state" :class="{ ok: !updates.available && !updates.ready && updates.supported && !updates.checking && !!updates.lastChecked, warn: updates.available || !!updates.ready }">
+            <Icon v-if="updates.supported && !updates.checking && !updates.available && !updates.ready && updates.lastChecked" :path="mdiCheck" :size="16" />
+            <template v-if="!updates.supported">{{ updates.reason || 'Updates are not available here.' }}</template>
+            <template v-else-if="updates.ready">Version {{ updates.ready }} is downloaded</template>
+            <template v-else-if="updates.downloading">Downloading {{ updates.latest }}…</template>
+            <template v-else-if="updates.available">Version {{ updates.latest }} is available</template>
+            <template v-else-if="updates.checking">Looking for updates…</template>
+            <template v-else-if="updates.lastChecked">You are up to date</template>
+            <template v-else>Not checked yet</template>
+            <template v-if="updates.lastChecked && updates.supported"><i class="vsep" /><span class="hint">Last checked {{ new Date(updates.lastChecked).toLocaleString() }}</span></template>
           </div>
 
-          <div class="switch-row" style="margin-top: 22px" @click="savePref('autoUpdateCheck', !prefs.autoUpdateCheck)">
+          <div v-if="updates.downloading" class="upd-bar"><i :style="updates.total ? { width: Math.round((updates.received / updates.total) * 100) + '%' } : undefined" :class="{ idle: !updates.total }" /></div>
+          <div v-if="updates.error" class="error-text" style="margin-top: 8px">{{ updates.error }}</div>
+
+          <div class="upd-actions">
+            <button class="btn" :disabled="!updates.supported || updates.checking || updates.downloading" @click="checkForUpdate()"><Icon :path="mdiRefresh" :class="{ spin: updates.checking }" /> Check for updates</button>
+            <button v-if="updates.available && !updates.ready" class="btn primary" :disabled="updates.downloading" @click="downloadUpdate()"><Icon :path="mdiDownloadOutline" /> Download{{ updates.size ? ' (' + (updates.size / 1048576).toFixed(1) + ' MB)' : '' }}</button>
+            <button v-if="updates.ready" class="btn primary" @click="restartToUpdate()"><Icon :path="mdiRestart" /> Restart to update</button>
+          </div>
+
+          <div class="upd-pref" @click="savePref('autoUpdateCheck', !prefs.autoUpdateCheck)">
             <div><div class="t">Look for updates after start-up</div><div class="hint">A quiet check a little after the window opens, at most twice a day. Nothing is downloaded or installed until you say so.</div></div>
             <span class="switch" :class="{ on: prefs.autoUpdateCheck }"><i /></span>
           </div>
-          <div class="note"><Icon :path="mdiInformationOutline" :size="16" /> A downloaded update is installed when QueryExe restarts. The restart asks about unsaved work first, and your connections and tabs come back.</div>
+          <div class="hint upd-foot">A downloaded update is installed when QueryExe restarts. The restart asks about unsaved work first, and your connections and tabs come back.</div>
         </template>
 
         <!-- ================= about ================= -->
@@ -338,6 +327,7 @@ const links = [
             </button>
           </div>
         </template>
+        </div>
       </div>
     </div>
     <template #footer><button class="btn primary" @click="dialogs.settings = false">Done</button></template>
@@ -346,9 +336,13 @@ const links = [
 
 <style scoped>
 .settings { display: grid; grid-template-columns: 210px 1fr; height: 540px; min-height: 0; }
-.page { padding: 22px 28px; overflow: auto; min-width: 0; }
-h3 { font-size: 18px; font-weight: 600; margin-bottom: 18px; }
-.page > .label { margin-bottom: 8px; }
+.page { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.page-head { flex: none; display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 4px 28px; border-bottom: 1px solid var(--border); }
+.page-head .grow { flex: 1; }
+.page-head .search { width: 230px; height: 28px; }
+.body { flex: 1; min-height: 0; overflow: auto; padding: 20px 28px 22px; }
+h3 { font-size: 14px; font-weight: 600; }
+.body > .label { margin-bottom: 8px; }
 .label .hint { font-weight: 400; }
 
 /* theme cards */
@@ -377,10 +371,6 @@ h3 { font-size: 18px; font-weight: 600; margin-bottom: 18px; }
 .sw { width: 40px; height: 40px; border-radius: var(--radius-lg); display: grid; place-items: center; border: 2px solid transparent; }
 .sw:hover { filter: brightness(1.08); }
 .sw.on { outline: 2px solid var(--text-3); outline-offset: 3px; }
-.live { display: flex; align-items: center; gap: 12px; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-side); flex-wrap: wrap; }
-.live .btn { pointer-events: none; }
-.tabdemo { padding: 6px 12px; background: var(--bg); border-top: 2px solid var(--accent); }
-.selrow { padding: 4px 12px; background: var(--bg-selected); }
 
 /* editor */
 .slider { display: flex; align-items: center; gap: 12px; margin: 8px 0 14px; color: var(--text-3); }
@@ -416,19 +406,20 @@ h3 { font-size: 18px; font-weight: 600; margin-bottom: 18px; }
 .note .icon { color: var(--accent); margin-top: 1px; }
 
 /* shortcuts */
-.upd { padding: 16px 18px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-raised); }
-.upd-top { display: flex; align-items: center; gap: 12px; }
-.upd-v { font-size: 22px; font-weight: 600; }
-.upd-state { font-size: 12.5px; color: var(--text-2); }
+.upd-v { font-size: 24px; font-weight: 600; margin-top: 2px; }
+.upd-state { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 12.5px; color: var(--text-2); }
 .upd-state.ok { color: var(--ok); }
 .upd-state.warn { color: var(--warn); }
+.upd-state .hint { color: var(--text-3); }
+.upd-state .vsep { margin: 0 4px; }
 .upd-bar { height: 5px; margin-top: 14px; border-radius: 3px; background: var(--border); overflow: hidden; }
 .upd-bar i { display: block; height: 100%; background: var(--accent); transition: width 0.2s; }
 .upd-bar i.idle { width: 40%; animation: updslide 1.1s ease-in-out infinite alternate; }
 @keyframes updslide { from { margin-left: 0; } to { margin-left: 60%; } }
 .upd-actions { display: flex; align-items: center; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
-.sc-top { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
-.sc-top .search { flex: 1; margin: 0; }
+.upd-pref { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--border); cursor: pointer; }
+.upd-pref .t { font-weight: 600; }
+.upd-foot { margin-top: 14px; line-height: 1.45; }
 .sc-card { border: 1px solid var(--border); background: var(--bg-raised); margin-bottom: 14px; }
 .sc-card header { display: flex; align-items: center; gap: 10px; padding: 9px 14px; background: var(--bg-side); border-bottom: 1px solid var(--border); font-weight: 600; }
 .sc-card header .icon { color: var(--accent); }
