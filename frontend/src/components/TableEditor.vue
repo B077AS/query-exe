@@ -252,7 +252,10 @@ async function save(): Promise<void> {
 .head { display: flex; align-items: center; gap: 12px; margin-top: 6px; }
 .head h3 { flex: 1; font-size: 18px; font-weight: 600; margin: 0; }
 .count { margin-left: auto; font-size: 11px; color: var(--text-3); }
-.cols, .sqlbox { flex: 1; min-height: 0; border: 1px solid var(--border); border-radius: var(--radius); overflow: auto; }
+/* the bordered table box is as tall as its rows (it scrolls only when they do not fit); the SQL box fills the page */
+.cols { flex: 0 1 auto; }
+.cols, .sqlbox { min-height: 0; border: 1px solid var(--border); border-radius: var(--radius); overflow: auto; }
+.sqlbox { flex: 1; }
 .c { text-align: center; width: 62px; }
 td.c .chk { cursor: pointer; }
 .chk:disabled { opacity: 0.5; }

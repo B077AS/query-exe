@@ -297,6 +297,8 @@ export interface MonitorChartDef {
   title: string;
   /** "" (a count), "/s", "B/s" or "s". */
   unit: string;
+  /** The section of the overview it is shown in. */
+  group?: string | null;
 }
 
 export interface MonitorMetric {
@@ -307,6 +309,8 @@ export interface MonitorMetric {
   kind: 'GAUGE' | 'RATE';
   headline: boolean;
   unit: string;
+  /** The section its number belongs to when it is not on a chart. */
+  group?: string | null;
 }
 
 export interface MonitorOpen {
@@ -447,6 +451,10 @@ export interface Plan {
 export const api = {
   setBusy: (busy: boolean) => call<{ ok: boolean }>('window.setBusy', { busy }),
   appInfo: () => call<{ version: string; os: string; java: string; jolt: string }>('app.info'),
+  updateStatus: () => call<{ supported: boolean; reason?: string; version?: string; lastChecked?: number; downloaded?: string }>('update.status'),
+  updateCheck: (auto: boolean) => call<{ skipped: boolean; available?: boolean; version?: string; size?: number; downloaded?: boolean }>('update.check', { auto }, { timeout: 60_000 }),
+  updateDownload: () => call<{ version: string }>('update.download', {}, { timeout: 3_600_000 }),
+  updateRestart: () => call<{ ok: boolean }>('update.restart'),
   windowReady: () => call<{ ok: boolean }>('window.ready'),
   setTheme: (theme: Record<string, unknown>) => call<{ ok: boolean }>('window.setTheme', theme),
   setUi: (key: string, value: string | number | boolean) => call<{ ok: boolean }>('settings.setUi', { key, value }),

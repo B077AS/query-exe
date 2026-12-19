@@ -20,16 +20,16 @@ public class MySqlMonitor implements ServerMonitor {
 
     private static final MonitorSpec SPEC = new MonitorSpec(
             List.of(
-                    chart("connections", "Connections", ""),
-                    chart("statements", "Statements", "/s"),
-                    chart("network", "Network", "B/s"),
-                    chart("locks", "InnoDB row lock waits", ""),
-                    chart("buffer", "Buffer pool reads", "/s")),
+                    chart("connections", "Connections", "", "Connections"),
+                    chart("statements", "Statements", "/s", "Workload"),
+                    chart("network", "Network", "B/s", "Workload"),
+                    chart("locks", "InnoDB row lock waits", "", "Connections"),
+                    chart("buffer", "Buffer pool reads", "/s", "Memory and disk")),
             List.of(
                     gauge("Threads_connected", "Connected", "connections", true),
                     gauge("Threads_running", "Running", "connections", true),
-                    note("max_connections", "Max connections", ""),
-                    note("Max_used_connections", "Peak connections", ""),
+                    note("max_connections", "Max connections", "", "Connections"),
+                    note("Max_used_connections", "Peak connections", "", "Connections"),
                     gauge("Innodb_row_lock_current_waits", "Waiting", "locks", true),
                     rate("Com_select", "SELECT", "statements"),
                     rate("Com_insert", "INSERT", "statements"),

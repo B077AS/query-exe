@@ -17,7 +17,7 @@ import java.util.List;
 public class H2Monitor implements ServerMonitor {
 
     private static final MonitorSpec SPEC = new MonitorSpec(
-            List.of(chart("sessions", "Sessions", "")),
+            List.of(chart("sessions", "Sessions", "", "Connections")),
             List.of(
                     gauge("sessions", "Sessions", "sessions", true),
                     gauge("running", "Running", "sessions", true),
