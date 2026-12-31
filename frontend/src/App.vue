@@ -2,6 +2,7 @@
 import { nextTick, onMounted } from 'vue';
 import { api } from './api';
 import ActiveConnectionsDialog from './components/ActiveConnectionsDialog.vue';
+import AgentAccessDialog from './components/AgentAccessDialog.vue';
 import DropFilesDialog from './components/DropFilesDialog.vue';
 import ColumnInfoDialog from './components/ColumnInfoDialog.vue';
 import ConfirmDialog from './components/ConfirmDialog.vue';
@@ -51,6 +52,7 @@ onMounted(async () => {
   <ConnectionDialog v-if="dialogs.connection" :id="dialogs.connection.id" :type="dialogs.connection.type" :folder="dialogs.connection.folder" />
   <PasswordDialog v-if="dialogs.password" />
   <SettingsDialog v-if="dialogs.settings" />
+  <AgentAccessDialog v-if="dialogs.agentAccess" />
   <ActiveConnectionsDialog v-if="dialogs.activeConnections" />
   <DropFilesDialog v-if="dialogs.dropFiles" />
   <TableEditor v-if="dialogs.tableEditor" :connection-id="dialogs.tableEditor.connectionId" :container="dialogs.tableEditor.container" :table="dialogs.tableEditor.table" />

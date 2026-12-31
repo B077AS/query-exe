@@ -88,7 +88,7 @@ Single servers only for now (no Cluster or Sentinel).
 
 ### Work with an AI agent
 
-- Claude Code and other MCP clients can work with the connections you pick, under Settings, **AI agents (MCP)**. It is **off** until you switch it on
+- Claude Code and other MCP clients can work with the connections you pick, under Settings, **AI agents (MCP)**, or from a connection's right-click menu. It is **off** until you switch it on
 - One button adds QueryExe to Claude Code or VS Code
 - Read-only on PostgreSQL, MySQL, MariaDB and SQLite; on SQL Server and H2 an agent sees the structure but cannot run SQL
 - It works in your editor: opens and switches tabs, runs them, and edits queries. You see each edit next to your text and keep or undo it

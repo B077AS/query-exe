@@ -28,7 +28,8 @@ final class AgentTools {
             + "your change), show_tab, run_tab (fills the tab's result grid), read_result and edit_result (values change in "
             + "the grid and are saved only if the user applies them). To change data or structure use run_statement, which "
             + "shows the statement to the user and runs it only if they allow it. It and edit_result work only on connections "
-            + "the user set to Ask before changes; elsewhere hand them the SQL with open_in_editor.";
+            + "the user set to Ask before changes; elsewhere hand them the SQL with open_in_editor. Calling any of these tools "
+            + "opens QueryExe when it is closed: call them only when the user asks you to use QueryExe or their databases.";
 
     private static final int MAX_SQL = 100_000;
 
