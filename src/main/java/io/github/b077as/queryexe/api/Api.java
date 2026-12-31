@@ -23,6 +23,11 @@ public class Api {
         this.generator = new GeneratorService(rpc::emit);
     }
 
+    /** The query tabs of this window, for what else runs on them. */
+    public Workspace workspace() {
+        return workspace;
+    }
+
     /**
      * Drops what was held for the page's query tabs and server monitor: their connections are closed and open transactions
      * rolled back, and row generation stops. The database connections stay open. Returns at once (safe on the UI thread); the

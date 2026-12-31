@@ -56,6 +56,18 @@ class ExplainerTest {
     }
 
     @Test
+    void mysqlTreeReadsACostGivenAsARange() {
+        Plan plan = new Plan();
+        Explainer.mysqlTree("""
+                -> Rows fetched before execution  (cost=0..0 rows=1)
+                -> Table scan on t  (cost=0.25..2.5 rows=4)
+                """, plan);
+        assertEquals(0.0, plan.getRoots().get(0).getCost());
+        assertEquals(2.5, plan.getRoots().get(1).getCost());
+        assertEquals(4.0, plan.getRoots().get(1).getRows());
+    }
+
+    @Test
     void mysqlTreeKeepsTheNestingAndTheFigures() {
         String text = """
                 -> Limit: 10 row(s)  (cost=5.2 rows=10) (actual time=0.5..0.6 rows=10 loops=1)

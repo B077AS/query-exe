@@ -168,7 +168,8 @@ async function save(): Promise<void> {
     if (props.folder && !props.id) await api.setConnectionFolder(saved.id, props.folder);
     await reloadConnections();
     dialogs.connection = null;
-    toast('ok', 'Connection saved');
+    if (saved.warning) toast('error', 'Connection saved without its password', saved.warning);
+    else toast('ok', 'Connection saved');
   } catch (e) {
     toast('error', 'Could not save the connection', errorText(e));
   } finally {

@@ -2,6 +2,8 @@ package io.github.b077as.queryexe.app;
 
 import lombok.extern.slf4j.Slf4j;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -12,6 +14,9 @@ import java.util.concurrent.TimeUnit;
  * <p>The Inno Setup installer writes {@code DisplayVersion} once, when it runs. Updates are swapped in by the jpack stub and never
  * run the installer again, so without this the list would show the first version forever. The client runs after every swap, so
  * it corrects that one value at start. Nothing else Inno Setup owns (the uninstaller, the file list, the name) is touched.
+ *
+ * <p>Only the installed copy writes, known by the uninstaller Inno Setup puts next to it: a second copy on the same machine (a
+ * portable folder, a build in target/) would otherwise put its own version on the installed one's entry.
  *
  * <p>Best effort and silent. Only a copy started by a jpack stub takes part (the stub sets {@code JPACK_VERSION}): an IDE run or a
  * hand-started jar would otherwise write its own version over the installed one. A machine without the Inno Setup key (a portable
@@ -34,8 +39,9 @@ public final class AppsFeatures {
             return;
         }
         try {
-            if (reg("query", UNINSTALL_KEY, "/v", "DisplayVersion") != 0) {
-                log.debug("No Inno Setup uninstall entry: not an installed copy, leaving Apps & features alone");
+            if (!isInstalled(Path.of(System.getProperty("java.home")))
+                    || reg("query", UNINSTALL_KEY, "/v", "DisplayVersion") != 0) {
+                log.debug("This is not the installed copy, leaving Apps & features alone");
                 return;
             }
             reg("add", UNINSTALL_KEY, "/v", "DisplayVersion", "/t", "REG_SZ", "/d", version, "/f");
@@ -43,6 +49,12 @@ public final class AppsFeatures {
         } catch (Exception e) {
             log.debug("Could not update the Apps & features version: {}", e.toString());
         }
+    }
+
+    /** The runtime is {@code <install folder>/runtime}. */
+    static boolean isInstalled(Path javaHome) {
+        Path install = javaHome.getParent();
+        return install != null && Files.isRegularFile(install.resolve("unins000.exe"));
     }
 
     private static int reg(String... arguments) throws Exception {

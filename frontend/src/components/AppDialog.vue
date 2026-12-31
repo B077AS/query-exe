@@ -10,7 +10,8 @@ import { DialogClose, DialogContent, DialogDescription, DialogOverlay, DialogPor
 import Icon from './Icon.vue';
 
 // A modal dialog: a title bar, a scrolling body and an optional footer. Closing (X, Escape, click outside) emits `close`.
-withDefaults(defineProps<{ title: string; width?: number; closable?: boolean; flush?: boolean }>(), { width: 520, closable: true, flush: false });
+// keepOnOutside: a click beside the dialog does nothing (the X and Escape still close it)
+withDefaults(defineProps<{ title: string; width?: number; closable?: boolean; flush?: boolean; keepOnOutside?: boolean }>(), { width: 520, closable: true, flush: false, keepOnOutside: false });
 const emit = defineEmits<{ close: [] }>();
 
 // A dialog opened over another one (a chart over the monitor, a question over a form) must stand above it, scrim included, so that
@@ -36,7 +37,7 @@ function onOpenFocus(event: Event): void {
   <DialogRoot :open="true" @update:open="(open: boolean) => !open && emit('close')">
     <DialogPortal>
       <DialogOverlay class="scrim" :style="{ zIndex: 50 + lift }" />
-      <DialogContent class="dlg" :style="{ width: width + 'px', zIndex: 51 + lift }" @open-auto-focus="onOpenFocus" @interact-outside="(e: Event) => closable || e.preventDefault()"
+      <DialogContent class="dlg" :style="{ width: width + 'px', zIndex: 51 + lift }" @open-auto-focus="onOpenFocus" @interact-outside="(e: Event) => (closable && !keepOnOutside) || e.preventDefault()"
         @escape-key-down="(e: Event) => closable || e.preventDefault()">
         <div class="dlg-head">
           <slot name="icon" />

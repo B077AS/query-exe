@@ -34,6 +34,8 @@ public class DatabaseConnection {
     private final Map<String, List<RedisClient>> redisSessions = new ConcurrentHashMap<>();
     // SSH tunnels, per connection id, shared by the connection and its sessions.
     private Map<String, SshTunnel> tunnels = new ConcurrentHashMap<>();
+    // One lock per connection id: the page and an agent may open or close the same one at the same time.
+    private final Map<String, Object> changing = new ConcurrentHashMap<>();
 
     private DatabaseConnection() {
         this.driverLoader = DynamicDriverLoader.getInstance();
@@ -42,7 +44,7 @@ public class DatabaseConnection {
         this.sessions = new ConcurrentHashMap<>();
     }
 
-    public static DatabaseConnection getInstance() {
+    public static synchronized DatabaseConnection getInstance() {
         if (instance == null) {
             instance = new DatabaseConnection();
         }
@@ -54,7 +56,12 @@ public class DatabaseConnection {
     }
 
     public void initialize(ConnectionProfile connectionObject, boolean forceCustomDriver) throws SQLException {
-        String connectionId = connectionObject.getId();
+        synchronized (changing.computeIfAbsent(connectionObject.getId(), id -> new Object())) {
+            establish(connectionObject.getId(), connectionObject, forceCustomDriver);
+        }
+    }
+
+    private void establish(String connectionId, ConnectionProfile connectionObject, boolean forceCustomDriver) throws SQLException {
 
         // Check if connection already exists
         if (connections.containsKey(connectionId) || redisClients.containsKey(connectionId)) {
@@ -381,6 +388,12 @@ public class DatabaseConnection {
     }
 
     public void close(String connectionId) {
+        synchronized (changing.computeIfAbsent(connectionId, id -> new Object())) {
+            release(connectionId);
+        }
+    }
+
+    private void release(String connectionId) {
         List<Connection> openSessions = sessions.remove(connectionId);
         if (openSessions != null) {
             openSessions.forEach(DatabaseConnection::closeQuietly);

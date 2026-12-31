@@ -41,7 +41,8 @@ import org.xml.sax.InputSource;
 @UtilityClass
 public class Explainer {
 
-    private static final Pattern MYSQL_COST = Pattern.compile("\\(cost=([\\d.eE+-]+) rows=([\\d.eE+-]+)\\)");
+    /** The cost is one figure, or "first row..all rows" (MySQL 8.4): the one kept is for all rows. */
+    private static final Pattern MYSQL_COST = Pattern.compile("\\(cost=(?:[\\d.eE+-]+?\\.\\.)?([\\d.eE+-]+) rows=([\\d.eE+-]+)\\)");
     private static final Pattern MYSQL_ACTUAL = Pattern.compile("\\(actual time=([\\d.eE+-]+)\\.\\.([\\d.eE+-]+) rows=([\\d.eE+-]+) loops=([\\d.eE+-]+)\\)");
     private static final Pattern MYSQL_TABLE = Pattern.compile(" on ([`\\w.]+)");
 

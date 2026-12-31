@@ -23,6 +23,8 @@ import TableEditor from './components/TableEditor.vue';
 import TableInfoDialog from './components/TableInfoDialog.vue';
 import Workspace from './components/Workspace.vue';
 import { initUpdates } from './updates';
+import { initAgents } from './agents';
+import AgentConfirm from './components/AgentConfirm.vue';
 import { app, askBeforeClosing, dialogs, initStore, loadConnections, restoreSessions, restoreTabs } from './store';
 
 onMounted(async () => {
@@ -32,6 +34,7 @@ onMounted(async () => {
   // an earlier page was here before (a crash, a reload): Java dropped its tabs but kept the connections open
   if (window.__QUERYEXE__?.reloaded) restoreSessions();
   app.ready = true;
+  initAgents();
   askBeforeClosing();
   void initUpdates();
   // The content is rendered: now the window may appear. A short timeout rather than requestAnimationFrame, because the window
@@ -65,4 +68,5 @@ onMounted(async () => {
   <ConfirmDialog />
   <TransactionDialog />
   <FieldMenu />
+  <AgentConfirm />
 </template>

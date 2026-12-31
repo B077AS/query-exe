@@ -19,10 +19,12 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import io.github.b077as.queryexe.agent.Agents;
 import io.github.b077as.queryexe.api.Api;
 import io.github.b077as.queryexe.app.Async;
 import io.github.b077as.queryexe.app.ErrorPage;
@@ -48,6 +50,7 @@ import io.github.b077as.jolt.FileFilter;
 import io.github.b077as.jolt.LoadFailure;
 import io.github.b077as.jolt.SecurityPolicy;
 import io.github.b077as.jolt.SessionEndReason;
+import io.github.b077as.jolt.SingleInstance;
 import io.github.b077as.jolt.TaskbarProgress;
 import io.github.b077as.jolt.WebWindow;
 import io.github.b077as.jolt.WindowOptions;
@@ -60,6 +63,10 @@ import lombok.extern.slf4j.Slf4j;
  * <p>Normally the page is the build output in {@code src/main/resources/ui}. With {@code -Dqueryexe.dev=true} it loads the
  * Vite dev server instead ({@code npm run dev} in {@code frontend/}) for hot reload. {@code -Dqueryexe.data=<folder>} uses
  * that folder instead of the real profile.
+ *
+ * <p>One QueryExe runs per data folder: starting it again brings the window forward. AI agents reach the running one through
+ * {@link Agents}; an agent that finds none has jpack's stub start one with {@code --agent-start}, which comes up minimized, or
+ * not at all while the user has agent access switched off.
  *
  * <p>The window asks the page before it closes ({@code askPageToClose}), reloads a page whose process crashed, is made again
  * when the whole web view is lost, and closes the databases when the system ends the session.
@@ -85,6 +92,8 @@ public class App {
     /** How long closing waits for the query tabs' connections before closing everything regardless. */
     private static final Duration CLOSE_TABS_WAIT = Duration.ofSeconds(3);
     private static final Duration SMOKE_WAIT = Duration.ofSeconds(20);
+    /** What the stub adds when an agent is the reason for starting (the bridge arguments in src/jpack/jpack.json). */
+    private static final String AGENT_START = "--agent-start";
 
     private static final Gson GSON = new Gson();
     private static final String APPEARANCE = "appearance";
@@ -104,11 +113,14 @@ public class App {
     private final boolean dev;
     private final boolean smoke;
     private volatile Api api;
+    private volatile WebWindow mainWindow;
+    private final Agents agents;
     private int newWindows;
     private CompletableFuture<Void> closingDatabases;
 
-    private App(Application app, boolean dev, boolean smoke) {
+    private App(Application app, Agents agents, boolean dev, boolean smoke) {
         this.app = app;
+        this.agents = agents;
         this.dev = dev;
         this.smoke = smoke;
     }
@@ -125,23 +137,52 @@ public class App {
         AppOptions appOptions = AppOptions.of(APP_ID).withQuietNativeLogs(true)
                 .withRefuseInjectedCode(true)
                 .withDataDirectory(Launcher.getAppDataDirectory().resolve("webview"));
-        Application app = Application.create(appOptions);
-        App queryExe = new App(app, dev, smoke);
-        try {
-            app.run(() -> {
-                app.onSessionEnd(queryExe::onSessionEnd);
-                queryExe.openWindow(false);
-            });
-        } finally {
-            queryExe.closeDatabases().join();
-            app.close();
+        boolean agentStart = List.of(args).contains(AGENT_START);
+        if (agentStart && !Agents.allowed()) {
+            Agents.refuse(appOptions);
+            return;
+        }
+        AtomicReference<App> running = new AtomicReference<>();
+        try (SingleInstance instance = SingleInstance.acquire(appOptions, List.of(args), others -> showAgain(running.get(), others))) {
+            if (!instance.isPrimary()) {
+                return;
+            }
+            Application app = Application.create(appOptions);
+            Agents agents = Agents.create(appOptions, version());
+            App queryExe = new App(app, agents, dev, smoke);
+            running.set(queryExe);
+            try {
+                app.run(() -> {
+                    app.onSessionEnd(queryExe::onSessionEnd);
+                    queryExe.openWindow(false, agentStart);
+                    agents.apply();
+                });
+            } finally {
+                agents.close();
+                queryExe.closeDatabases().join();
+                app.close();
+            }
+        }
+    }
+
+    /** The user started QueryExe while it was running. */
+    private static void showAgain(App queryExe, List<String> args) {
+        if (queryExe == null || args.contains(AGENT_START)) {
+            return;
+        }
+        WebWindow window = queryExe.mainWindow;
+        if (window != null) {
+            window.focus();
         }
     }
 
     // ------------------------------------------------------------------------------------ the window
 
-    /** @param replacement whether this window takes the place of one whose web view was lost. UI thread. */
-    private void openWindow(boolean replacement) {
+    /**
+     * @param replacement whether this window takes the place of one whose web view was lost
+     * @param minimized   whether it starts on the taskbar, for a run an agent asked for. UI thread.
+     */
+    private void openWindow(boolean replacement, boolean minimized) {
         Appearance saved = appearance();
         // Hidden until the page says its content is on screen (window.ready): while the web view starts, a visible
         // window shows an empty body for a second or two. A timer shows it anyway if the page never answers.
@@ -156,12 +197,19 @@ public class App {
                 .withVisible(false), saved);
         // The window appears at once with the shell's outline drawn by the operating system; window.ready (OnScreen.show) puts the
         // page in its place. The skeleton is only made when the theme is known (see Skeleton.of).
-        options = options.withPlaceholder(Skeleton.of(saved.getScheme(), savedSidebarWidth(), SHOW_ANYWAY_AFTER));
-        WebWindow window = app.createWindow(options);
-        if (window.isShowingPlaceholder()) {
-            OnScreen.announce(app); // the skeleton is announced instead of waiting for the page
+        if (!minimized) {
+            options = options.withPlaceholder(Skeleton.of(saved.getScheme(), savedSidebarWidth(), SHOW_ANYWAY_AFTER));
         }
-        showAnywayLater(app, window);
+        WebWindow window = app.createWindow(options);
+        mainWindow = window;
+        if (minimized) {
+            window.minimize(); // on the taskbar without taking the focus from whatever the user is doing
+        } else {
+            if (window.isShowingPlaceholder()) {
+                OnScreen.announce(app); // the skeleton is announced instead of waiting for the page
+            }
+            showAnywayLater(app, window);
+        }
         // true from the moment a page may have been here before the one that loads
         AtomicBoolean reloaded = new AtomicBoolean(replacement);
         publishBootScript(window, reloaded);
@@ -170,12 +218,17 @@ public class App {
         Api windowApi = new Api(rpc, fileChooser(window));
         // A reload or a reloaded crash: what Java held for the earlier page is dropped before the new one can call.
         rpc.onPageReplaced(shown -> {
+            agents.pageReplaced();
             windowApi.closePageState();
             shown.setTaskbarProgress(TaskbarProgress.none()); // the earlier page may have left it moving
         });
         CompletableFuture<Void> ready = new CompletableFuture<>();
         registerWindowRpc(window, rpc, reloaded, windowApi, ready);
         windowApi.register();
+        agents.register(rpc);
+        agents.sendEventsTo(rpc::emit);
+        agents.useWorkspace(windowApi.workspace());
+        agents.onAttention(() -> app.dispatch(window::focus)); // a question for the user must not wait behind other windows
         api = windowApi;
         watchWindow(window, ready);
 
@@ -242,7 +295,7 @@ public class App {
                 return;
             }
             api.closePageState();
-            openWindow(true);
+            openWindow(true, false);
         } finally {
             lost.close(); // after the new window exists: closing the last window ends the application
         }

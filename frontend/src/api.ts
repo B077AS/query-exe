@@ -215,6 +215,8 @@ export interface GridSnapshot {
   table: string | null;
   millis: number;
   pending: Pending;
+  /** Set by the page while an agent's changes wait in this grid; `mixed` once the user has added their own. */
+  agent?: { client: string; mixed: boolean };
   /** "redis" for the reply of a Redis command. */
   source?: string;
   /** The key an editable Redis result shows. */
@@ -448,7 +450,57 @@ export interface Plan {
   executionMs?: number;
 }
 
+/** An agent program found on this computer that QueryExe can add itself to. */
+export interface AgentTool {
+  id: string; name: string; removable: boolean;
+  /** `outdated`: it has a QueryExe entry that starts another copy. */
+  state: 'added' | 'outdated' | 'missing';
+}
+
+/** One thing an agent is doing or has done. */
+export interface AgentStep {
+  client: string; tool: string; connection?: string; outcome?: string;
+}
+
+/** What the user allows AI agents, who is connected and what they did. */
+export interface AgentStatus {
+  enabled: boolean;
+  running: boolean;
+  /** Java leaves out what is null: these may be absent. */
+  problem?: string;
+  /** What an MCP client starts to reach this QueryExe. */
+  command: string[];
+  clients: { name: string; version: string; since: number }[];
+  connections: { id: string; name: string; type: string; available: boolean; runsSql: boolean; access: AgentAccess }[];
+  activity: AgentActivityEntry[];
+}
+
+/** `ask`: the agent may also propose changes, each of which the user allows or rejects. */
+export type AgentAccess = 'off' | 'read' | 'ask';
+
+export interface AgentActivityEntry {
+  time: number; client: string; tool: string; connection?: string; sql?: string;
+  /** Rows the agent was given; `changed`: rows a statement the user allowed touched. */
+  rows?: number; changed?: number; millis: number; outcome: string; error?: string;
+}
+
+/** Something an agent's call needs from the window. */
+export interface AgentRequest {
+  id: number; action: string; args: Record<string, any>;
+}
+
 export const api = {
+  agentStatus: () => call<AgentStatus>('agents.status'),
+  agentSetEnabled: (enabled: boolean) => call<AgentStatus>('agents.setEnabled', { enabled }),
+  agentSetAccess: (id: string, access: AgentAccess) => call<AgentStatus>('agents.setAccess', { id, access }),
+  agentDisconnect: () => call<AgentStatus>('agents.disconnect'),
+  agentTools: () => call<{ tools: AgentTool[] }>('agents.tools'),
+  agentAddTool: (id: string) => call<{ tools: AgentTool[] }>('agents.addTool', { id }),
+  agentRemoveTool: (id: string) => call<{ tools: AgentTool[] }>('agents.removeTool', { id }),
+  agentTakeRequests: () => call<{ requests: AgentRequest[] }>('agents.takeRequests'),
+  agentReply: (id: number, result: unknown, error?: string) => call<{ ok: boolean }>('agents.reply', { id, result, error }),
+  agentClearActivity: () => call<AgentStatus>('agents.clearActivity'),
+  gridPendingSql: (gridId: string) => call<{ sql: string }>('grid.pendingSql', { gridId }),
   setBusy: (busy: boolean) => call<{ ok: boolean }>('window.setBusy', { busy }),
   appInfo: () => call<{ version: string; os: string; java: string; jolt: string }>('app.info'),
   updateStatus: () => call<{ supported: boolean; reason?: string; version?: string; lastChecked?: number; downloaded?: string }>('update.status'),
@@ -469,8 +521,8 @@ export const api = {
   exportConnections: (passwords: boolean, passphrase: string) =>
     call<{ path?: string; count?: number; cancelled?: boolean }>('connections.export', { passwords, passphrase }),
   importConnections: (passphrase: string) =>
-    call<{ count?: number; skipped?: number; cancelled?: boolean }>('connections.import', { passphrase }),
-  saveConnection: (form: ConnectionForm) => call<{ id: string }>('connections.save', { ...form }),
+    call<{ count?: number; skipped?: number; secretsNotStored?: number; cancelled?: boolean }>('connections.import', { passphrase }),
+  saveConnection: (form: ConnectionForm) => call<{ id: string; warning?: string }>('connections.save', { ...form }),
   testConnection: (form: ConnectionForm) => call<{ ok: boolean }>('connections.test', { ...form }),
   deleteConnection: (id: string) => call<{ ok: boolean }>('connections.delete', { id }),
   cloneConnection: (id: string, name: string) => call<{ id: string }>('connections.clone', { id, name }),
@@ -481,7 +533,7 @@ export const api = {
   setFolders: (folders: string[], collapsed: string[], colors: Record<string, string>) => call<{ ok: boolean }>('connections.setFolders', { folders, collapsed, colors }),
   renameFolder: (from: string, to: string) => call<{ ok: boolean }>('connections.renameFolder', { from, to }),
   connect: (id: string, password?: string, remember?: boolean) =>
-    call<{ needsPassword?: boolean; ok?: boolean }>('connections.connect', password === undefined ? { id } : { id, password, remember: !!remember }),
+    call<{ needsPassword?: boolean; ok?: boolean; warning?: string }>('connections.connect', password === undefined ? { id } : { id, password, remember: !!remember }),
   disconnect: (id: string) => call<{ ok: boolean }>('connections.disconnect', { id }),
   reconnect: (id: string) => call<{ ok: boolean }>('connections.reconnect', { id }),
   drivers: (type: string) => call<DriverInfo[]>('drivers.list', { type }),
@@ -571,6 +623,11 @@ export const api = {
 };
 
 export const events = {
+  onAgentsChanged: (cb: () => void) => onEvent('agents.changed', cb),
+  onAgentProgress: (cb: (now: { running?: AgentStep; finished?: AgentStep }) => void) => onEvent('agents.progress', cb),
+  onConnectionsChanged: (cb: () => void) => onEvent('connections.changed', cb),
+  onAgentRequest: (cb: () => void) => onEvent('agents.request', cb),
+  onAgentCancel: (cb: (e: { id: number }) => void) => onEvent('agents.cancel', cb),
   onResult: (cb: (e: QueryResultEvent) => void) => onEvent<QueryResultEvent>('query.result', cb),
   onFinished: (cb: (e: QueryFinishedEvent) => void) => onEvent<QueryFinishedEvent>('query.finished', cb),
   onTransaction: (cb: (e: TxState) => void) => onEvent<TxState>('query.transaction', cb),

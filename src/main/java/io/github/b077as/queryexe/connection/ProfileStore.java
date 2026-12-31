@@ -6,12 +6,16 @@ import io.github.b077as.queryexe.connection.ConnectionProfile;
 import io.github.b077as.queryexe.connection.ConnectionProfileDeserializer;
 import io.github.b077as.queryexe.Launcher;
 
-import java.io.BufferedReader;
 import java.io.IOException;
-import java.io.Reader;
-import java.io.Writer;
+import java.io.UncheckedIOException;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -28,10 +32,14 @@ public class ProfileStore {
     private PasswordVault vault;
 
     private ProfileStore() {
-        this.connectionsPath = Launcher.getDataDirectory().resolve("connections.json");
-        this.gson = new GsonBuilder().setPrettyPrinting().create();
+        this(Launcher.getDataDirectory().resolve("connections.json"), new PasswordVault());
+    }
 
-        this.vault = new PasswordVault();
+    /** For tests: another file and keystore. */
+    ProfileStore(Path connectionsPath, PasswordVault vault) {
+        this.connectionsPath = connectionsPath;
+        this.gson = new GsonBuilder().setPrettyPrinting().create();
+        this.vault = vault;
 
         migratePasswordsIfNeeded();
     }
@@ -86,16 +94,15 @@ public class ProfileStore {
             String connectionId = entry.getKey();
             JsonObject conn = entry.getValue().getAsJsonObject();
 
-            if (conn.has("password") && !conn.get("password").isJsonNull()) {
-                String password = conn.get("password").getAsString();
-
-                if (password != null && !password.isEmpty()) {
-                    vault.store(connectionId, password);
-
+            String password = plainPassword(conn);
+            if (password != null && !password.isEmpty()) {
+                // the file keeps its only copy until the keystore has one
+                if (vault.store(connectionId, password)) {
                     conn.remove("password");
                     modified = true;
-
                     log.info("Migrated password for connection: {}", connectionId);
+                } else {
+                    log.warn("The password of connection {} stays in connections.json until the keystore takes it", connectionId);
                 }
             }
         }
@@ -108,6 +115,12 @@ public class ProfileStore {
                 log.error("Error saving connections after migration", e);
             }
         }
+    }
+
+    /** A password still written in the file (from before the keystore, or one it has not taken yet), or null. */
+    private static String plainPassword(JsonObject connection) {
+        JsonElement password = connection.get("password");
+        return password == null || password.isJsonNull() ? null : password.getAsString();
     }
 
     private static String sshKey(String connectionId) {
@@ -124,28 +137,62 @@ public class ProfileStore {
         }
     }
 
-    private JsonObject readConnections() {
+    /**
+     * The saved connections. A file that cannot be read is an error, never "no connections": writing after such a read would
+     * replace every saved connection. A damaged one is copied aside first, for the same reason.
+     */
+    private synchronized JsonObject readConnections() {
         if (!Files.exists(connectionsPath)) {
             return new JsonObject();
         }
 
-        try (Reader reader = Files.newBufferedReader(connectionsPath)) {
-            JsonElement element = JsonParser.parseReader(reader);
-            return element.isJsonObject() ? element.getAsJsonObject() : new JsonObject();
-        } catch (IOException e) {
-            log.error("Error reading connections file", e);
+        try {
+            String text = Files.readString(connectionsPath, StandardCharsets.UTF_8);
+            if (text.isBlank()) {
+                return new JsonObject();
+            }
+            try {
+                JsonElement element = JsonParser.parseString(text);
+                if (element.isJsonObject()) {
+                    return element.getAsJsonObject();
+                }
+            } catch (JsonParseException e) {
+                log.error("The connections file is not valid JSON", e);
+            }
+            Path aside = connectionsPath.resolveSibling(connectionsPath.getFileName() + ".broken");
+            Files.copy(connectionsPath, aside, StandardCopyOption.REPLACE_EXISTING);
+            log.error("The connections file is damaged; a copy was kept as {}", aside);
             return new JsonObject();
+        } catch (IOException e) {
+            throw new UncheckedIOException("Could not read the saved connections: " + e.getMessage(), e);
         }
     }
 
-    private void writeConnections(JsonObject connections) throws IOException {
-        Files.createDirectories(connectionsPath.getParent());
-        try (Writer writer = Files.newBufferedWriter(connectionsPath)) {
-            gson.toJson(connections, writer);
+    /** Written to a temporary file and moved over the real one, so a crash never leaves half of it. */
+    private synchronized void writeConnections(JsonObject connections) throws IOException {
+        Path folder = connectionsPath.toAbsolutePath().getParent();
+        Files.createDirectories(folder);
+        Path temp = Files.createTempFile(folder, "connections", ".tmp");
+        try {
+            try (FileChannel channel = FileChannel.open(temp, StandardOpenOption.WRITE)) {
+                ByteBuffer bytes = StandardCharsets.UTF_8.encode(gson.toJson(connections));
+                while (bytes.hasRemaining()) {
+                    channel.write(bytes);
+                }
+                channel.force(true);
+            }
+            try {
+                Files.move(temp, connectionsPath, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(temp, connectionsPath, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(temp);
         }
     }
 
-    private void modifyConnections(Consumer<JsonObject> modifier) {
+    /** Read, change and write as one step: handlers run on several threads. */
+    private synchronized void modifyConnections(Consumer<JsonObject> modifier) {
         try {
             JsonObject connections = readConnections();
             modifier.accept(connections);
@@ -164,15 +211,18 @@ public class ProfileStore {
             return connections;
         }
 
-        try (BufferedReader reader = Files.newBufferedReader(connectionsPath)) {
+        try {
             Gson gsonWithDeserializer = new GsonBuilder()
                     .registerTypeAdapter(ConnectionProfile.class, new ConnectionProfileDeserializer())
                     .create();
 
-            JsonObject connectionsJson = JsonParser.parseReader(reader).getAsJsonObject();
+            JsonObject connectionsJson = readConnections();
 
             for (Map.Entry<String, JsonElement> entry : connectionsJson.entrySet()) {
                 String connectionId = entry.getKey();
+                if (!entry.getValue().isJsonObject()) {
+                    continue;
+                }
                 JsonObject element = entry.getValue().getAsJsonObject();
                 element.addProperty("id", connectionId);
 
@@ -184,7 +234,9 @@ public class ProfileStore {
                 addSshSecret(connectionId, element);
 
                 ConnectionProfile connection = gsonWithDeserializer.fromJson(element, ConnectionProfile.class);
-                connections.add(connection);
+                if (connection != null) { // a malformed entry is logged by the deserializer and left out
+                    connections.add(connection);
+                }
             }
         } catch (Exception e) {
             log.error("Error loading connections", e);
@@ -213,7 +265,12 @@ public class ProfileStore {
         }
     }
 
-    public void saveConnection(String connectionId, JsonObject connectionData) {
+    /**
+     * Saves a definition; its {@code password} and {@code sshPassword} go to the keystore, not into the file.
+     *
+     * @return false when the connection was saved but the keystore did not take one of those secrets
+     */
+    public boolean saveConnection(String connectionId, JsonObject connectionData) {
         String password = null;
         if (connectionData.has("password") && !connectionData.get("password").isJsonNull()) {
             password = connectionData.get("password").getAsString();
@@ -225,6 +282,10 @@ public class ProfileStore {
         connectionData.remove("sshPassword");
         boolean usesSsh = connectionData.has("ssh");
 
+        boolean passwordStored = vault.store(connectionId, password);
+        boolean sshStored = !usesSsh || vault.store(sshKey(connectionId), sshSecret);
+
+        String kept = password;
         modifyConnections(connections -> {
             // The edit dialog knows nothing about home page organisation; keep it across edits.
             JsonObject previous = connections.has(connectionId) ? connections.getAsJsonObject(connectionId) : null;
@@ -234,18 +295,18 @@ public class ProfileStore {
                         connectionData.add(key, previous.get(key));
                     }
                 }
+                // still the file's only copy of this password: it stays until the keystore takes it
+                if (!passwordStored && kept.equals(plainPassword(previous))) {
+                    connectionData.addProperty("password", kept);
+                }
             }
             connections.add(connectionId, connectionData);
         });
 
-        if (password != null && !password.isEmpty()) {
-            vault.store(connectionId, password);
-        }
         if (!usesSsh) {
             vault.forget(sshKey(connectionId));
-        } else if (sshSecret != null && !sshSecret.isEmpty()) {
-            vault.store(sshKey(connectionId), sshSecret);
         }
+        return passwordStored && sshStored;
     }
 
     public JsonObject getConnection(String connectionId) {
@@ -273,10 +334,14 @@ public class ProfileStore {
                 continue;
             }
             JsonObject connection = entry.getValue().getAsJsonObject().deepCopy();
+            String inFile = plainPassword(connection);
             connection.remove("password");
             connection.remove("sshPassword");
             if (withSecrets) {
                 String password = vault.retrieve(entry.getKey());
+                if (password == null) {
+                    password = inFile;
+                }
                 if (password != null) {
                     connection.addProperty("password", password);
                 }
@@ -287,14 +352,19 @@ public class ProfileStore {
         return out;
     }
 
+    /** What an import did: the ids it added, and how many of those the keystore did not take the password of. */
+    public record Imported(List<String> ids, int secretsNotStored) {
+    }
+
     /**
      * Adds connections from an export. One whose id is already saved is kept as a second connection under a new id,
-     * never overwritten. Entries that are not valid connections are skipped. Returns the ids that were added.
+     * never overwritten. Entries that are not valid connections are skipped.
      */
-    public List<String> importConnections(JsonObject incoming) {
+    public Imported importConnections(JsonObject incoming) {
         Gson reader = new GsonBuilder().registerTypeAdapter(ConnectionProfile.class, new ConnectionProfileDeserializer()).create();
         JsonObject existing = readConnections();
         List<String> added = new ArrayList<>();
+        int secretsNotStored = 0;
         for (Map.Entry<String, JsonElement> entry : incoming.entrySet()) {
             try {
                 JsonObject connection = entry.getValue().getAsJsonObject().deepCopy();
@@ -309,13 +379,15 @@ public class ProfileStore {
                     String name = connection.has("connectionName") ? connection.get("connectionName").getAsString() : "Connection";
                     connection.addProperty("connectionName", name + " (imported)");
                 }
-                saveConnection(id, connection);
+                if (!saveConnection(id, connection)) {
+                    secretsNotStored++;
+                }
                 added.add(id);
             } catch (Exception e) {
                 log.warn("Skipped a connection that could not be imported: {}", entry.getKey(), e);
             }
         }
-        return added;
+        return new Imported(added, secretsNotStored);
     }
 
     /** Files a connection under a folder (null = ungrouped). */
@@ -395,16 +467,18 @@ public class ProfileStore {
         return newId;
     }
 
-    public boolean deleteConnection(String connectionId) {
+    public synchronized boolean deleteConnection(String connectionId) {
         try {
-            vault.forget(connectionId);
-            vault.forget(sshKey(connectionId));
-
             JsonObject connections = readConnections();
-
-            if (connections.has(connectionId)) {
+            boolean saved = connections.has(connectionId);
+            if (saved) {
                 connections.remove(connectionId);
                 writeConnections(connections);
+            }
+            // after the file: a delete that fails must not leave a connection without its password
+            vault.forget(connectionId);
+            vault.forget(sshKey(connectionId));
+            if (saved) {
                 return true;
             }
 
