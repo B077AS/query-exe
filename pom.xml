@@ -13,11 +13,11 @@
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <maven.compiler.release>25</maven.compiler.release>
-        <jolt.version>0.5.3</jolt.version>
+        <jolt.version>0.6.0</jolt.version>
         <!-- Do not add a property called jpack.version: it is the jpack plugin's own `version` parameter and would replace the release version. -->
-        <!-- Keep the plugin (it bundles the stub) and jpack-api on the same release: notifyShown needs a stub from 0.1.3 on. -->
-        <jpack.plugin.version>0.1.3</jpack.plugin.version>
-        <jpack.api.version>0.1.3</jpack.api.version>
+        <!-- Keep the plugin (it bundles the stub) and jpack-api on the same release: notifyShown needs a stub from 0.1.3 on, and the MCP bridge one from 0.2.0 on. -->
+        <jpack.plugin.version>0.2.0</jpack.plugin.version>
+        <jpack.api.version>0.2.0</jpack.api.version>
         <queryexe.dev>false</queryexe.dev>
         <queryexe.data></queryexe.data>
     </properties>
@@ -36,6 +36,11 @@
         <dependency>
             <groupId>io.github.b077as</groupId>
             <artifactId>jolt-linux</artifactId>
+            <version>${jolt.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.github.b077as</groupId>
+            <artifactId>jolt-mcp</artifactId>
             <version>${jolt.version}</version>
         </dependency>
         <dependency>
@@ -169,6 +174,10 @@
                 <version>3.5.2</version>
                 <configuration>
                     <argLine>--enable-native-access=ALL-UNNAMED</argLine>
+                    <!-- tests never read or write the profile of the person running them -->
+                    <systemPropertyVariables>
+                        <queryexe.data>${project.build.directory}/test-data</queryexe.data>
+                    </systemPropertyVariables>
                 </configuration>
             </plugin>
             <plugin>

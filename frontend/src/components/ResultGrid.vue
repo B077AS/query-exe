@@ -2,7 +2,7 @@
 import {
   mdiCheck, mdiCircleOffOutline, mdiContentCopy, mdiContentDuplicate, mdiDeleteOutline, mdiExport, mdiEyeOutline, mdiKeyVariant, mdiPencilOutline, mdiTimerOutline, mdiDeleteForeverOutline, mdiPlus, mdiUndo, mdiScriptTextOutline,
   mdiChevronRight, mdiLock, mdiSortAscending, mdiSortDescending, mdiArrowCollapseHorizontal, mdiCloseCircleOutline, mdiViewColumnOutline,
-  mdiClose, mdiFilter, mdiFilterCheckOutline, mdiFilterMinusOutline, mdiFilterOutline, mdiFilterRemoveOutline, mdiMagnify, mdiSelectMultiple,
+  mdiClose, mdiFilter, mdiFilterCheckOutline, mdiFilterMinusOutline, mdiFilterOutline, mdiFilterRemoveOutline, mdiMagnify, mdiSelectMultiple, mdiRobotOutline,
 } from '@mdi/js';
 import {
   ContextMenuContent, ContextMenuItem, ContextMenuPortal, ContextMenuRoot, ContextMenuSeparator, ContextMenuSub, ContextMenuSubContent, ContextMenuSubTrigger,
@@ -452,6 +452,16 @@ async function deleteRows(ids: number[]): Promise<void> {
     active.row = Math.min(active.row, rows.value.length - 1);
   } catch (e) {
     fail('Could not delete', e);
+  }
+}
+
+/** What Apply would run, for a user who wants to read it before pressing it. */
+async function showPendingSql(): Promise<void> {
+  try {
+    const { sql } = await api.gridPendingSql(props.grid.id);
+    dialogs.script = { title: 'What Apply changes would run', sql };
+  } catch (e) {
+    fail('Could not show the SQL', e);
   }
 }
 
@@ -1031,12 +1041,15 @@ watch(() => view.asText, async (asText) => {
       </PopoverPortal>
     </PopoverRoot>
 
-    <div v-if="hasPending" class="pending">
+    <div v-if="hasPending" class="pending" :class="{ agent: !!grid.agent }">
+      <Icon v-if="grid.agent" :path="mdiRobotOutline" class="robot" />
       <span v-if="pending.updates" class="badge">{{ pending.updates }} update{{ pending.updates === 1 ? '' : 's' }}</span>
       <span v-if="pending.inserts" class="badge">{{ pending.inserts }} insert{{ pending.inserts === 1 ? '' : 's' }}</span>
       <span v-if="pending.deletes" class="badge">{{ pending.deletes }} delete{{ pending.deletes === 1 ? '' : 's' }}</span>
-      <span class="hint">Applied together in one transaction.</span>
+      <span v-if="grid.agent"><b>{{ grid.agent.client }} changed {{ grid.agent.mixed ? 'some of these values' : 'these values' }}.</b> <span class="hint">Nothing is saved until you press Apply changes.</span></span>
+      <span v-else class="hint">Applied together in one transaction.</span>
       <span class="sp" />
+      <button v-if="grid.agent" class="btn sm ghost" :disabled="busy" @click="showPendingSql">See the SQL</button>
       <button class="btn sm" :disabled="busy" @click="revert"><Icon :path="mdiUndo" /> Revert</button>
       <button class="btn sm primary" :disabled="busy" @click="apply"><Icon :path="mdiCheck" /> {{ busy ? 'Applying…' : 'Apply changes' }}</button>
     </div>
@@ -1104,4 +1117,6 @@ watch(() => view.asText, async (asText) => {
 .c mark { background: color-mix(in srgb, var(--warn) 38%, transparent); color: inherit; border-radius: 2px; }
 .val { margin-left: -3px; color: var(--text-2); font-size: 11.5px; }
 .pending { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: var(--accent-tint); border-top: 1px solid var(--border); }
+.pending.agent { background: color-mix(in srgb, var(--warn) 16%, var(--bg-raised)); border-top: 2px solid var(--warn); }
+.pending .robot { color: var(--warn); flex: none; }
 </style>

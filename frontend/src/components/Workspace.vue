@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import { agentState } from '../agents';
 import {
   mdiCheck, mdiClose, mdiCogOutline, mdiContentSaveOutline, mdiFolderOpenOutline, mdiFileTreeOutline, mdiFormatAlignLeft, mdiLoading, mdiPowerPlugOutline, mdiPlay, mdiPlayOutline,
-  mdiPlus, mdiStop, mdiUndo,
+  mdiPlus, mdiRobotOutline, mdiStop, mdiUndo,
 } from '@mdi/js';
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
@@ -64,6 +65,45 @@ function onMiddle(event: MouseEvent, tab: QueryTab): void {
     event.preventDefault();
     void close(tab);
   }
+}
+
+/** The agent whose changed values still wait for Apply, if any. */
+const agentWaiting = computed(() => app.tabs.flatMap((t) => t.items)
+  .map((i) => (i.kind === 'grid' && i.grid.agent && i.grid.pending.updates > 0 ? i.grid.agent.client : ''))
+  .find((client) => client !== ''));
+/** What an agent does now or did a moment ago, else who is connected. */
+const AGENT_STEPS: Record<string, [string, string]> = {
+  list_connections: ['is looking at the connections', 'looked at the connections'],
+  list_schemas: ['is looking at the schemas', 'looked at the schemas'],
+  list_tables: ['is looking at the tables', 'looked at the tables'],
+  describe_table: ['is reading a table', 'read a table'],
+  run_query: ['is running a query', 'ran a query'],
+  explain: ['is asking for a query plan', 'asked for a query plan'],
+  open_in_editor: ['is opening a query', 'opened a query'],
+  list_tabs: ['is looking at your tabs', 'looked at your tabs'],
+  read_tab: ['is reading a tab', 'read a tab'],
+  edit_tab: ['is editing a query', 'edited a query'],
+  show_tab: ['is switching tabs', 'switched tabs'],
+  run_tab: ['is running a tab', 'ran a tab'],
+  read_result: ['is reading a result', 'read a result'],
+  edit_result: ['is changing values', 'changed values'],
+  run_statement: ['is preparing a statement', 'ran a statement'],
+};
+const agentFailed = computed(() => !!app.agentStep && !app.agentStep.running && app.agentStep.outcome !== 'ok');
+const agentLine = computed(() => {
+  if (agentState.question) return `${agentState.question.client} is waiting for your answer`;
+  const step = app.agentStep;
+  if ((!step || !step.running) && agentWaiting.value) return `${agentWaiting.value}'s changes wait for you to apply or revert them`;
+  if (!step) return app.agentNames.length ? `${app.agentNames.join(', ')} connected` : '';
+  const [doing, done] = AGENT_STEPS[step.tool] ?? ['is working', 'did something'];
+  const where = step.connection ? ` on ${step.connection}` : '';
+  if (step.running) return `${step.client} ${doing}${where}…`;
+  return step.outcome === 'ok' ? `${step.client} ${done}${where}` : `${step.client}: that did not work${where}`;
+});
+
+function showAgents(): void {
+  dialogs.settingsSection = 'agents';
+  dialogs.settings = true;
 }
 
 function onKey(event: KeyboardEvent): void {
@@ -134,6 +174,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
         <div v-for="tab in app.tabs" :key="tab.id" class="tab" :class="{ on: tab.id === app.activeTab, off: !tabConnections[tab.id].open }" :style="tabConnections[tab.id].style" role="tab" :title="tabTip(tab)"
           @mousedown="app.activeTab = tab.id; onMiddle($event, tab)">
           <span class="conn">{{ tabConnections[tab.id].label }}</span>
+          <Icon v-if="tab.agent" :path="mdiRobotOutline" :size="13" class="robot" title="An agent worked in this tab" />
           <span class="title">{{ tab.title }}</span>
           <span v-if="tab.tx.pending > 0" class="txdot" title="Changes waiting for a commit" />
           <button class="x" title="Close (Ctrl+W)" @mousedown.stop @click.stop="close(tab)"><Icon :path="mdiClose" :size="14" /></button>
@@ -160,12 +201,17 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
         <Toasts />
       </div>
 
-      <footer v-if="current && where" class="status" :style="tabConnections[current.id]?.style">
-        <i class="dot" :class="{ off: !where.open }" />
-        <span class="name">{{ where.name }}</span>
-        <template v-if="!where.open"><i class="vsep" /><span>Not connected</span></template>
-        <template v-else-if="where.database"><i class="vsep" /><span class="name">{{ where.database }}</span></template>
-        <i class="vsep" /><span>{{ where.engine }}</span>
+      <footer v-if="(current && where) || agentLine" class="status" :style="current ? tabConnections[current.id]?.style : undefined">
+        <button v-if="agentLine" class="agent" :class="{ busy: app.agentStep?.running, bad: agentFailed, asking: !!agentState.question || !!agentWaiting }" title="AI agents (MCP)" @click="showAgents">
+          <Icon :path="mdiRobotOutline" :size="14" /><span class="name" role="status">{{ agentLine }}</span>
+        </button>
+        <template v-if="current && where">
+          <i class="dot" :class="{ off: !where.open }" />
+          <span class="name">{{ where.name }}</span>
+          <template v-if="!where.open"><i class="vsep" /><span>Not connected</span></template>
+          <template v-else-if="where.database"><i class="vsep" /><span class="name">{{ where.database }}</span></template>
+          <i class="vsep" /><span>{{ where.engine }}</span>
+        </template>
       </footer>
     </section>
   </div>
@@ -176,6 +222,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 .status { display: flex; align-items: center; justify-content: flex-end; height: 22px; padding: 0 10px; flex: none; background: var(--bg-side); border-top: 1px solid var(--border); font-size: 11.5px; color: var(--text-2); white-space: nowrap; }
 .status .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .status .vsep { height: 11px; }
+.status .agent { display: flex; align-items: center; gap: 6px; min-width: 0; margin-right: auto; padding: 0 4px; border-radius: var(--radius); color: var(--text-2); font-size: inherit; }
+.status .agent:hover { background: var(--bg-hover); color: var(--text); }
+.status .agent.busy { color: var(--text); }
+.status .agent.busy .icon { color: var(--ok); animation: agent-pulse 1.2s ease-in-out infinite; }
+.status .agent.bad .icon { color: var(--danger); }
+.status .agent.asking, .status .agent.asking .icon { color: var(--warn); }
+.tab .robot { flex: none; color: var(--ok); }
+@keyframes agent-pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .status .agent.busy .icon { animation: none; } }
 .dot { width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: var(--conn, var(--accent)); flex: none; }
 .dot.off { background: transparent; border: 1.5px solid var(--text-3); }
 .side { flex: none; background: var(--bg-side); display: flex; flex-direction: column; min-height: 0; min-width: 0; }

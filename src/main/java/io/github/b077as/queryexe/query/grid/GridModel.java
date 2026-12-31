@@ -441,6 +441,39 @@ public class GridModel implements RowTarget {
         return out;
     }
 
+    /**
+     * The pending statements with their values written in, to be read by a person. Apply binds the values as parameters: this
+     * text is never run.
+     */
+    public synchronized String pendingPreview() {
+        StringJoiner out = new StringJoiner(";\n", "", ";");
+        out.setEmptyValue("");
+        for (QueryData query : updateQueries) {
+            String[] parts = query.getQuery().split("\\?", -1);
+            StringBuilder sql = new StringBuilder(parts[0]);
+            for (int i = 1; i < parts.length; i++) {
+                Object value = i - 1 < query.getParameters().size() ? query.getParameters().get(i - 1) : null;
+                sql.append(literal(value)).append(parts[i]);
+            }
+            out.add(sql);
+        }
+        return out.toString();
+    }
+
+    private static String literal(Object value) {
+        if (value == null) {
+            return "NULL";
+        }
+        if (value instanceof Number || value instanceof Boolean) {
+            return value.toString();
+        }
+        if (value instanceof byte[] bytes) {
+            return "(" + bytes.length + " bytes)";
+        }
+        String text = value instanceof io.github.b077as.queryexe.query.UntypedText(String untyped) ? untyped : value.toString();
+        return "'" + text.replace("'", "''") + "'";
+    }
+
     public synchronized boolean hasPendingChanges() {
         return !updateQueries.isEmpty();
     }

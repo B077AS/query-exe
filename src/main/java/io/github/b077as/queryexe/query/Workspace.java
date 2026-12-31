@@ -7,11 +7,13 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiConsumer;
 
@@ -36,6 +38,8 @@ public class Workspace {
 
     /** Rows kept per result set. */
     public static final int MAX_ROWS = 10_000;
+
+    private static final String RUNNING = "This tab is running a script. Wait for it to finish, or stop it.";
 
     private Map<String, Tab> tabs = new ConcurrentHashMap<>();
     private Map<String, GridModel> grids = new ConcurrentHashMap<>();
@@ -81,7 +85,8 @@ public class Workspace {
         String schemaState;
         volatile Statement running;
         volatile boolean cancelled;
-        volatile boolean busy;
+        /** One thing at a time on the tab's connection; taken with compareAndSet, since requests arrive on several threads. */
+        final AtomicBoolean busy = new AtomicBoolean();
         /** Manual commit mode: statements wait in a transaction until the user commits or rolls back. */
         volatile boolean manual;
         /** Statements that changed something since the last commit or rollback (manual mode only). */
@@ -140,24 +145,32 @@ public class Workspace {
         if (object == null) {
             throw new IllegalStateException("This connection is not open. Connect first.");
         }
-        Tab existing = tabs.get(tabId);
-        if (existing != null && existing.connectionObject.getId().equals(connectionId)) {
-            return existing;
+        List<Tab> replaced = new ArrayList<>(1);
+        Tab tab = tabs.compute(tabId, (id, existing) -> {
+            if (existing != null && existing.connectionObject.getId().equals(connectionId)) {
+                return existing;
+            }
+            if (existing != null) {
+                replaced.add(existing);
+            }
+            return new Tab(id, object);
+        });
+        for (Tab old : replaced) { // the tab moved to another connection
+            redis.closeTab(tabId);
+            release(old);
         }
-        if (existing != null) {
-            closeTab(tabId);
-        }
-        Tab created = new Tab(tabId, object);
-        tabs.put(tabId, created);
-        return created;
+        return tab;
     }
 
     public void closeTab(String tabId) {
         redis.closeTab(tabId);
         Tab tab = tabs.remove(tabId);
-        if (tab == null) {
-            return;
+        if (tab != null) {
+            release(tab);
         }
+    }
+
+    private void release(Tab tab) {
         cancel(tab);
         dropGrids(tab);
         Async.run(tab::close);
@@ -231,6 +244,38 @@ public class Workspace {
         return grid;
     }
 
+    /**
+     * Makes the result of {@code statement}, which ran on a session that is not the tab's, the tab's result. Changes made in
+     * the grid are applied on the tab's own connection, as for any result of the tab.
+     */
+    public GridModel.Snapshot showResult(String tabId, String connectionId, Statement statement, long millis) throws SQLException {
+        Tab tab = tab(tabId, connectionId);
+        claim(tab, RUNNING);
+        try {
+            // a USE or SET the user ran in this tab moves it elsewhere: the rows would not be the ones the tab's SQL means,
+            // and Apply, which runs on the tab's session, could write somewhere else than they were read from
+            if (!place(tab.connection()).equals(place(statement.getConnection()))) {
+                throw new IllegalStateException("This tab uses another schema or database than the connection does, so it "
+                        + "cannot be run for an agent. The user can run it.");
+            }
+            String gridId = "g" + gridCounter.incrementAndGet();
+            GridModel grid = new GridModel(gridId, statement, millis, MAX_ROWS, tab.connectionObject);
+            dropGrids(tab);
+            grids.put(gridId, grid);
+            synchronized (tab.gridIds) {
+                tab.gridIds.add(gridId);
+            }
+            return grid.snapshot();
+        } finally {
+            tab.busy.set(false);
+        }
+    }
+
+    /** The database and schema unqualified names mean on a session, as far as the driver says. */
+    private static List<String> place(Connection session) throws SQLException {
+        return Arrays.asList(session.getCatalog(), session.getSchema());
+    }
+
     /** The tab that owns a grid. */
     private Tab tabForGrid(String gridId) throws SQLException {
         for (Tab tab : tabs.values()) {
@@ -270,10 +315,7 @@ public class Workspace {
             return;
         }
         Tab tab = tab(tabId, connectionId);
-        if (tab.busy) {
-            throw new IllegalStateException("This tab is already running a script.");
-        }
-        tab.busy = true;
+        claim(tab, "This tab is already running a script.");
         tab.cancelled = false;
         dropGrids(tab);
 
@@ -289,6 +331,9 @@ public class Workspace {
         boolean implicitCommit = false;
         long started = System.currentTimeMillis();
         int[] index = {0};
+        // of the statement that is running: whether it answered with rows, and whether it reported changing some
+        boolean[] returnedRows = {false};
+        boolean[] changedRows = {false};
         Map<String, Integer> positions = new IdentityHashMap<>();
         List<String> texts = new ArrayList<>();
         for (int i = 0; i < statements.size(); i++) {
@@ -307,10 +352,13 @@ public class Workspace {
                 public void onStatementStarted(String sql, Statement statement) {
                     tab.running = statement;
                     index[0] = positions.getOrDefault(sql, 0);
+                    returnedRows[0] = false;
+                    changedRows[0] = false;
                 }
 
                 @Override
                 public void onResultSet(String sql, Statement statement, long millis) throws SQLException {
+                    returnedRows[0] = true;
                     String gridId = "g" + gridCounter.incrementAndGet();
                     GridModel grid = new GridModel(gridId, statement, millis, MAX_ROWS, connectionObject);
                     grids.put(gridId, grid);
@@ -323,10 +371,7 @@ public class Workspace {
 
                 @Override
                 public void onUpdateCount(String sql, long count, long millis) {
-                    // what changed something counts: not SET or USE, and not an UPDATE that matched nothing
-                    if (tab.manual && (count > 0 || SqlInspector.isDdl(sql))) {
-                        tab.pending++;
-                    }
+                    changedRows[0] |= count > 0;
                     events.accept("query.result", Map.of("tabId", tab.id, "runId", runId, "index", index[0], "sql", sql,
                             "kind", "count", "count", count, "millis", millis));
                 }
@@ -337,12 +382,14 @@ public class Workspace {
                     if (tab.manual) {
                         if (SqlInspector.endsTransaction(sql)) {
                             tab.pending = 0;
-                        } else if (SqlInspector.isDdl(sql) && commitsOnDdl(connectionObject.getDbType())) {
-                            // MySQL and MariaDB commit by themselves when a CREATE, ALTER or DROP runs
-                            if (tab.pending > 1) {
+                        } else if (SqlInspector.commitsImplicitly(sql, connectionObject.getDbType())) {
+                            // MySQL and MariaDB commit by themselves when such a statement runs
+                            if (tab.pending > 0) {
                                 effects[3] = "implicit";
                             }
                             tab.pending = 0;
+                        } else if (changedRows[0] || SqlInspector.mayHaveChanged(sql, returnedRows[0])) {
+                            tab.pending++;
                         }
                     }
                     SqlInspector.detectSchemaSwitch(sql, connectionObject.getDbType()).ifPresent(name -> effects[0] = name);
@@ -356,6 +403,10 @@ public class Workspace {
                 @Override
                 public void onError(String sql, SQLException error) {
                     tab.running = null;
+                    if (tab.manual && changedRows[0]) { // a procedure can change rows and then fail
+                        tab.pending++;
+                        changedRows[0] = false;
+                    }
                     StatementRange range = statements.get(positions.getOrDefault(sql, 0));
                     String message = tab.cancelled ? "Cancelled by user." : message(error);
                     events.accept("query.result", Map.of("tabId", tab.id, "runId", runId, "index", index[0], "sql", sql,
@@ -377,7 +428,7 @@ public class Workspace {
                     "kind", "error", "message", "Execution failed: " + e, "from", 0, "to", 0));
         } finally {
             tab.running = null;
-            tab.busy = false;
+            tab.busy.set(false);
         }
 
         Map<String, Object> done = new java.util.HashMap<>();
@@ -397,11 +448,6 @@ public class Workspace {
         events.accept("query.finished", done);
     }
 
-    /** Engines where a DDL statement ends the open transaction. */
-    private static boolean commitsOnDdl(String dbType) {
-        return "MySQL".equals(dbType) || "MariaDB".equals(dbType);
-    }
-
     static String message(SQLException error) {
         String text = error.getMessage() == null ? error.toString() : error.getMessage();
         return text.strip();
@@ -414,10 +460,7 @@ public class Workspace {
      */
     public Plan explain(String tabId, String connectionId, String sql, boolean analyze) throws SQLException {
         Tab tab = tab(tabId, connectionId);
-        if (tab.busy) {
-            throw new IllegalStateException("This tab is already running a script.");
-        }
-        tab.busy = true;
+        claim(tab, "This tab is already running a script.");
         tab.cancelled = false;
         try {
             Connection connection = tab.connection();
@@ -429,7 +472,7 @@ public class Workspace {
             throw e;
         } finally {
             tab.running = null;
-            tab.busy = false;
+            tab.busy.set(false);
         }
     }
 
@@ -468,7 +511,7 @@ public class Workspace {
      */
     public Map<String, Object> setTransactionMode(String tabId, String connectionId, boolean manual, String pendingAction) throws SQLException {
         Tab tab = tab(tabId, connectionId);
-        claim(tab);
+        claim(tab, RUNNING);
         try {
             Connection connection = tab.connection();
             if (manual && !tab.manual) {
@@ -488,14 +531,14 @@ public class Workspace {
             tab.manual = manual;
             return transactionState(tab);
         } finally {
-            tab.busy = false;
+            tab.busy.set(false);
         }
     }
 
     /** Commits or rolls back what a manual-mode tab has pending. */
     public Map<String, Object> finishTransaction(String tabId, String connectionId, boolean commit) throws SQLException {
         Tab tab = tab(tabId, connectionId);
-        claim(tab);
+        claim(tab, RUNNING);
         try {
             if (tab.manual) {
                 Connection connection = tab.connection();
@@ -508,14 +551,13 @@ public class Workspace {
             }
             return transactionState(tab);
         } finally {
-            tab.busy = false;
+            tab.busy.set(false);
         }
     }
 
-    private static void claim(Tab tab) {
-        if (tab.busy) {
-            throw new IllegalStateException("This tab is running a script. Wait for it to finish, or stop it.");
+    private static void claim(Tab tab, String refusal) {
+        if (!tab.busy.compareAndSet(false, true)) {
+            throw new IllegalStateException(refusal);
         }
-        tab.busy = true;
     }
 }

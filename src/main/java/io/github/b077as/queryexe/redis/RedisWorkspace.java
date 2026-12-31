@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 
 import io.github.b077as.queryexe.app.Async;
@@ -41,7 +42,7 @@ public class RedisWorkspace {
         volatile RedisClient session;
         /** The database the tree had selected when the tab last followed it. */
         int followed = -1;
-        volatile boolean busy;
+        final AtomicBoolean busy = new AtomicBoolean();
         volatile boolean cancelled;
         final List<String> gridIds = new ArrayList<>();
 
@@ -61,20 +62,23 @@ public class RedisWorkspace {
     }
 
     public void run(String tabId, ConnectionProfile profile, String runId, List<StatementRange> statements, int maxRows) {
-        Tab tab = tabs.get(tabId);
-        if (tab == null || !tab.profile.getId().equals(profile.getId())) {
-            closeTab(tabId);
-            tab = new Tab(tabId, profile);
-            tabs.put(tabId, tab);
-        }
-        if (tab.busy) {
+        List<Tab> replaced = new ArrayList<>(1);
+        Tab tab = tabs.compute(tabId, (id, existing) -> {
+            if (existing != null && existing.profile.getId().equals(profile.getId())) {
+                return existing;
+            }
+            if (existing != null) {
+                replaced.add(existing);
+            }
+            return new Tab(id, profile);
+        });
+        replaced.forEach(this::discard); // the tab moved to another connection
+        if (!tab.busy.compareAndSet(false, true)) {
             throw new IllegalStateException("This tab is already running a script.");
         }
-        tab.busy = true;
         tab.cancelled = false;
         dropGrids(tab);
-        Tab running = tab;
-        Async.run(() -> execute(running, runId, statements, maxRows));
+        Async.run(() -> execute(tab, runId, statements, maxRows));
     }
 
     private void execute(Tab tab, String runId, List<StatementRange> statements, int maxRows) {
@@ -119,7 +123,7 @@ public class RedisWorkspace {
                     "kind", "error", "message", tab.cancelled ? "Cancelled by user." : RedisClient.message(e),
                     "from", range.getFrom(), "to", range.getTo()));
         } finally {
-            tab.busy = false;
+            tab.busy.set(false);
         }
 
         Map<String, Object> done = new HashMap<>();
@@ -214,7 +218,7 @@ public class RedisWorkspace {
     /** Stops a command that is waiting (such as BLPOP) by dropping the tab's connection; the next run opens a new one. */
     public void cancel(String tabId) {
         Tab tab = tabs.get(tabId);
-        if (tab != null && tab.busy) {
+        if (tab != null && tab.busy.get()) {
             tab.cancelled = true;
             RedisClient session = tab.session;
             if (session != null) {
@@ -226,9 +230,13 @@ public class RedisWorkspace {
     public void closeTab(String tabId) {
         Tab tab = tabs.remove(tabId);
         if (tab != null) {
-            cancel(tab);
-            Async.run(() -> release(tab));
+            discard(tab);
         }
+    }
+
+    private void discard(Tab tab) {
+        cancel(tab);
+        Async.run(() -> release(tab));
     }
 
     public List<CompletableFuture<Void>> closeAllTabs() {
@@ -258,7 +266,7 @@ public class RedisWorkspace {
 
     private void cancel(Tab tab) {
         tab.cancelled = true;
-        if (tab.busy && tab.session != null) {
+        if (tab.busy.get() && tab.session != null) {
             tab.session.close();
         }
         dropGrids(tab);

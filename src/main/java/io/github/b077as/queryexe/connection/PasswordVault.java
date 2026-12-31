@@ -29,19 +29,34 @@ public class PasswordVault {
         }
     }
 
+    /** For tests: a keystore of the test's own. */
+    PasswordVault(CredentialStore store) {
+        this.store = store;
+    }
+
     public boolean isAvailable() {
         return store != null;
     }
 
-    /** Stores or replaces the password of a connection. An empty password stores nothing. */
-    public void store(String connectionId, String password) {
-        if (store == null || password == null || password.isEmpty()) {
-            return;
+    /**
+     * Stores or replaces the password of a connection.
+     *
+     * @return false when there was a password to keep and the keystore does not have it (none on this system, or it refused);
+     *         true otherwise, also for an empty password, which stores nothing
+     */
+    public boolean store(String connectionId, String password) {
+        if (password == null || password.isEmpty()) {
+            return true;
+        }
+        if (store == null) {
+            return false;
         }
         try {
             store.put(account(connectionId), password);
+            return true;
         } catch (RuntimeException e) {
             log.error("Error storing password for connection {}", connectionId, e);
+            return false;
         }
     }
 

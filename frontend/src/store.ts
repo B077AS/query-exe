@@ -2,6 +2,7 @@ import { reactive, watch } from 'vue';
 import {
   api,
   events,
+  type AgentStep,
   type BinaryValue,
   type ConnectionInfo,
   type EngineType,
@@ -46,6 +47,10 @@ export interface QueryTab {
   ran: boolean;
   /** Commit mode: in manual mode changes wait in a transaction (pending = how many statements) until committed or rolled back. */
   tx: { manual: boolean; pending: number };
+  /** An agent has opened, changed or run it. */
+  agent: boolean;
+  /** Text an agent put there that the user has not kept or undone yet. */
+  agentEdit: { before: string; client: string } | null;
 }
 
 export interface Session {
@@ -59,6 +64,10 @@ export interface Session {
 }
 
 export const app = reactive({
+  /** The AI agents connected now. */
+  agentNames: [] as string[],
+  /** What an agent is doing, or did a moment ago, for the status bar. */
+  agentStep: null as (AgentStep & { running: boolean }) | null,
   ready: false,
   types: [] as EngineType[],
   connections: [] as ConnectionInfo[],
@@ -85,7 +94,7 @@ export const dialogs = reactive({
   password: null as null | { info: ConnectionInfo; error: string },
   settings: false,
   /** Which page of the settings window is showing. */
-  settingsSection: 'appearance' as 'appearance' | 'editor' | 'connections' | 'shortcuts' | 'updates' | 'about',
+  settingsSection: 'appearance' as 'appearance' | 'editor' | 'connections' | 'agents' | 'shortcuts' | 'updates' | 'about',
   tableEditor: null as null | { connectionId: string; container: string; table?: string },
   tableInfo: null as null | { connectionId: string; container: string; table: string },
   columnInfo: null as null | { connectionId: string; container: string; table: string; column: string },
@@ -170,6 +179,7 @@ export async function connect(info: ConnectionInfo, password?: string, remember?
       return false;
     }
     dialogs.password = null;
+    if (result.warning) toast('error', 'Password not remembered', result.warning);
     await openSession(info); // in the one-connection mode this waits for the tree, so the row says "connecting…" meanwhile
     return true;
   } catch (e) {
@@ -311,6 +321,8 @@ function blankTab(connectionId: string, title: string, text: string, savedText: 
     lastOk: null,
     ran: false,
     tx: { manual: false, pending: 0 },
+    agent: false,
+    agentEdit: null,
   };
 }
 
@@ -361,6 +373,11 @@ export interface RunRequest {
 
 export async function runTab(tab: QueryTab, request: RunRequest): Promise<void> {
   if (tab.running) return;
+  // never run text that changed under the user's hands before they have looked at it
+  if (tab.agentEdit) {
+    toast('info', 'Keep or undo first', `${tab.agentEdit.client} changed this query. Look at it before you run it.`);
+    return;
+  }
   if (!app.sessions[tab.connectionId]) {
     toast('info', 'Not connected', `Connect to ${infoOf(tab.connectionId)?.name ?? 'this connection'} first (double-click it on the left).`);
     return;
@@ -439,7 +456,11 @@ function onFinished(event: QueryFinishedEvent): void {
 
 function savedTabs(): SavedTabs {
   return {
-    tabs: app.tabs.map((t) => ({ connectionId: t.connectionId, title: t.title, text: t.text, savedText: t.savedText === t.text ? null : t.savedText, path: t.path })),
+    // a change of an agent that was not kept is not remembered
+    tabs: app.tabs.map((t) => {
+      const text = t.agentEdit?.before ?? t.text;
+      return { connectionId: t.connectionId, title: t.title, text, savedText: t.savedText === text ? null : t.savedText, path: t.path };
+    }),
     active: app.tabs.findIndex((t) => t.id === app.activeTab),
   };
 }
@@ -579,6 +600,7 @@ export function applyPatch(grid: GridSnapshot, patch: GridPatch): void {
     grid.rows = grid.rows.filter((r) => !gone.has(r.id));
   }
   grid.pending = patch.pending;
+  if (grid.agent) grid.agent.mixed = true;
 }
 
 export function replaceGrid(grid: GridSnapshot, fresh: GridSnapshot): void {
@@ -586,6 +608,17 @@ export function replaceGrid(grid: GridSnapshot, fresh: GridSnapshot): void {
   grid.pending = fresh.pending;
   grid.truncated = fresh.truncated;
   grid.redisKey = fresh.redisKey;
+  delete grid.agent; // applied or reverted
+}
+
+/** The result of a tab an agent ran, in place of what the tab showed. */
+export function setAgentResult(tab: QueryTab, sql: string, grid: GridSnapshot): void {
+  tab.items = [{ key: resultKey++, kind: 'grid', sql, grid }];
+  tab.active = 0;
+  tab.ran = true;
+  tab.lastOk = true;
+  tab.lastMillis = grid.millis;
+  tab.errorRange = null;
 }
 
 // ---- opening things -----------------------------------------------------------------------------------------------
@@ -669,8 +702,45 @@ export function initStore(): void {
   events.onFinished(onFinished);
   events.onTransaction((state) => applyTx(state.tabId, state));
   events.onFilesDropped(onFilesDropped);
+  events.onConnectionsChanged(() => void adoptConnections());
   // a moving bar on the taskbar icon while any query runs
   watch(() => app.tabs.some((t) => t.running) || !!dialogs.generate?.running,(busy) => void api.setBusy(busy).catch(() => {}));
+}
+
+// ---- AI agents ----------------------------------------------------------------------------------------------------
+
+/** Shows the connections an agent's call opened, without moving the user away from what they are doing. */
+export async function adoptConnections(): Promise<void> {
+  if (!app.ready) return;
+  await reloadConnections();
+  const { selected, focused } = app;
+  for (const info of app.connections) {
+    if (info.connected && !app.sessions[info.id]) void openSession(info, false);
+  }
+  app.selected = selected;
+  app.focused = focused;
+}
+
+/** How long the status bar still says what an agent did: most calls are over before they could be read. */
+const AGENT_STEP_SHOWN_MS = 10_000;
+let agentStepTimer: number | undefined;
+
+export function showAgentProgress(now: { running?: AgentStep; finished?: AgentStep }): void {
+  window.clearTimeout(agentStepTimer);
+  if (now.running) {
+    app.agentStep = { ...now.running, running: true };
+  } else if (now.finished) {
+    app.agentStep = { ...now.finished, running: false };
+    agentStepTimer = window.setTimeout(() => (app.agentStep = null), AGENT_STEP_SHOWN_MS);
+  }
+}
+
+export async function countAgents(): Promise<void> {
+  try {
+    app.agentNames = (await api.agentStatus()).clients.map((c) => c.name);
+  } catch {
+    app.agentNames = [];
+  }
 }
 
 /** Files dropped on the window: each .sql file opens as a tab on the current connection. */

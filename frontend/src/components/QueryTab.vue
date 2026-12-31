@@ -9,6 +9,7 @@ import {
 } from '@mdi/js';
 import { ContextMenuContent, ContextMenuItem, ContextMenuPortal, ContextMenuRoot, ContextMenuSeparator, ContextMenuTrigger } from 'reka-ui';
 import Icon from './Icon.vue';
+import AgentDiff from './AgentDiff.vue';
 import FindBar from './FindBar.vue';
 import ResultPanel from './ResultPanel.vue';
 import Splitter from './Splitter.vue';
@@ -90,7 +91,23 @@ function explain(): void {
   dialogs.explain = { tabId: props.tab.id, connectionId: props.tab.connectionId, title: props.tab.title, request };
 }
 
+function keepAgentText(): void {
+  props.tab.agentEdit = null;
+  editor.value?.focus();
+}
+
+function undoAgentText(): void {
+  if (!props.tab.agentEdit) return;
+  props.tab.text = props.tab.agentEdit.before;
+  props.tab.agentEdit = null;
+  void nextTick(() => editor.value?.focus());
+}
+
 async function save(saveAs = false): Promise<void> {
+  if (props.tab.agentEdit) {
+    toast('info', 'Keep or undo first', `${props.tab.agentEdit.client} changed this query.`);
+    return;
+  }
   try {
     const result = await api.saveFile({ path: props.tab.path ?? undefined, text: props.tab.text, name: props.tab.title, saveAs, connectionId: props.tab.connectionId });
     if (result.cancelled || !result.path) return;
@@ -180,6 +197,8 @@ defineExpose({ save, openFile, format, runAll, runStatement, explain });
           <SqlEditor ref="editor" v-model="tab.text" :engine="info?.type ?? ''" :catalog="catalog" :keys="keys" :font-size="prefs.editorFontSize" :word-wrap="prefs.wordWrap"
             :error-range="tab.errorRange" @run="run" @save="save()" @format="format" @find="openFind" @inspect="inspect" />
           <FindBar v-if="findOpen" ref="findBar" :editor="editor" :text="tab.text" @close="closeFind" />
+          <AgentDiff v-if="tab.agentEdit" :before="tab.agentEdit.before" :after="tab.text" :client="tab.agentEdit.client" :font-size="prefs.editorFontSize"
+            @keep="keepAgentText" @undo="undoAgentText" />
         </div>
       </ContextMenuTrigger>
       <ContextMenuPortal>

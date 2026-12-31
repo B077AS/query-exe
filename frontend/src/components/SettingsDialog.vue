@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {
-  mdiCheck, mdiFileTreeOutline, mdiInformationOutline, mdiKeyboardOutline, mdiLanConnect, mdiMagnify, mdiMonitor, mdiPaletteOutline, mdiCodeTags,
+  mdiCheck, mdiFileTreeOutline, mdiInformationOutline, mdiKeyboardOutline, mdiLanConnect, mdiMagnify, mdiMonitor, mdiPaletteOutline, mdiCodeTags, mdiRobotOutline,
   mdiWeatherNight, mdiWhiteBalanceSunny, mdiOpenInNew, mdiPlayOutline, mdiPencilOutline, mdiTabPlus, mdiTableLarge,
   mdiAlertCircleOutline, mdiApplicationOutline, mdiBugOutline, mdiDownloadOutline, mdiRefresh, mdiRestart, mdiUpdate, mdiDesktopTowerMonitor, mdiGithub, mdiLanguageJava, mdiLinux, mdiMicrosoftWindows, mdiPackageVariantClosed, mdiTagOutline,
 } from '@mdi/js';
@@ -11,6 +11,7 @@ import { app, dialogs, reloadConnections } from '../store';
 import { scheme, theme } from '../theme';
 import { confirm, fail, prefs, savePref, toast } from '../ui';
 import { checkForUpdate, downloadUpdate, restartToUpdate, updates } from '../updates';
+import AgentSettings from './AgentSettings.vue';
 import AppDialog from './AppDialog.vue';
 import UpdateNotes from './UpdateNotes.vue';
 import Icon from './Icon.vue';
@@ -22,6 +23,7 @@ const sections: { key: Section; label: string; icon: string }[] = [
   { key: 'appearance', label: 'Appearance', icon: mdiPaletteOutline },
   { key: 'editor', label: 'Editor', icon: mdiCodeTags },
   { key: 'connections', label: 'Connections', icon: mdiFileTreeOutline },
+  { key: 'agents', label: 'AI agents (MCP)', icon: mdiRobotOutline },
   { key: 'shortcuts', label: 'Shortcuts', icon: mdiKeyboardOutline },
   { key: 'updates', label: 'Updates', icon: mdiUpdate },
   { key: 'about', label: 'About', icon: mdiInformationOutline },
@@ -108,6 +110,9 @@ async function importAll(): Promise<void> {
     if (r.cancelled) return;
     await reloadConnections();
     toast('ok', 'Connections imported', `${r.count} added${r.skipped ? `, ${r.skipped} skipped` : ''}`);
+    if (r.secretsNotStored) {
+      toast('error', 'Passwords not saved', `The system credential store did not take the passwords of ${r.secretsNotStored} of them.`);
+    }
   } catch (e) {
     fail('Import failed', e);
   } finally {
@@ -186,8 +191,10 @@ const links = [
         </div>
         <div class="body" :class="{ fill: section === 'updates' }">
 
+        <AgentSettings v-if="section === 'agents'" />
+
         <!-- ================= appearance ================= -->
-        <template v-if="section === 'appearance'">
+        <template v-else-if="section === 'appearance'">
           <div class="label">Theme</div>
           <div class="cards three">
             <button class="card" :class="{ on: theme.preference === 'system' }" @click="theme.preference = 'system'">

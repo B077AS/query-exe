@@ -36,6 +36,8 @@
     <logger name="com.microsoft.sqlserver" level="WARN" />
     <logger name="org.mariadb.jdbc" level="WARN" />
     <logger name="org.postgresql" level="WARN" />
+    <!-- At DEBUG the MCP SDK logs whole messages: SQL and results -->
+    <logger name="io.modelcontextprotocol" level="WARN" />
 
     <!-- Root -->
     <root level="INFO">

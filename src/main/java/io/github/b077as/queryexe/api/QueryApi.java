@@ -77,6 +77,7 @@ class QueryApi {
         rpc.on("grid.duplicateRow", JsonObject.class, p -> grid(p).duplicateRow(Params.integer(p, "row")));
         rpc.on("grid.deleteRows", JsonObject.class, p -> grid(p).deleteRows(ints(p, "rows")));
         rpc.on("grid.revert", JsonObject.class, p -> grid(p).revert());
+        rpc.on("grid.pendingSql", JsonObject.class, p -> Map.of("sql", grid(p).pendingPreview()));
         rpc.on("grid.apply", JsonObject.class, p -> workspace.applyGrid(Params.string(p, "gridId")));
         rpc.on("grid.rowScript", JsonObject.class, p -> Map.of("sql", grid(p).rowInsertScript(Params.integer(p, "row"))));
         rpc.on("grid.export", JsonObject.class, this::export);

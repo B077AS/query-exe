@@ -17,6 +17,7 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 import io.github.b077as.queryexe.Launcher;
+import io.github.b077as.queryexe.agent.Agents;
 import io.github.b077as.queryexe.app.Params;
 import io.github.b077as.jolt.Rpc;
 import io.github.b077as.queryexe.connection.ConnectionBackup;
@@ -43,6 +44,9 @@ class ConnectionApi {
     private static final String COLLAPSED = "connections.collapsedFolders";
     private static final String ORDER = "connections.order";
     private static final String FOLDER_ORDER = "connections.folderOrder";
+    /** Told to the user when a connection is saved or opened but its password could not be kept. */
+    private static final String SECRET_NOT_STORED =
+            "The system credential store did not take the password, so it was not saved. The log has the reason.";
 
     private ProfileStore connections = ProfileStore.getInstance();
     private Workspace workspace;
@@ -80,7 +84,8 @@ class ConnectionApi {
         if (!payload.has("connections") || !payload.get("connections").isJsonObject()) {
             throw new IllegalArgumentException("This is not a QueryExe connections file.");
         }
-        List<String> added = connections.importConnections(payload.getAsJsonObject("connections"));
+        ProfileStore.Imported imported = connections.importConnections(payload.getAsJsonObject("connections"));
+        List<String> added = imported.ids();
         // folders the imported connections sit in must exist in the tree's folder list
         List<String> folders = new ArrayList<>(AppSettings.get().getStringList(FOLDERS));
         if (payload.has("folders") && payload.get("folders").isJsonArray()) {
@@ -97,7 +102,8 @@ class ConnectionApi {
             }
         }
         AppSettings.get().setStringList(FOLDERS, folders);
-        return Map.of("count", added.size(), "skipped", payload.getAsJsonObject("connections").size() - added.size());
+        return Map.of("count", added.size(), "skipped", payload.getAsJsonObject("connections").size() - added.size(),
+                "secretsNotStored", imported.secretsNotStored());
     }
 
     /** Keeps only well-formed colour keys ("teal", "pink", ...); the page decides which ones it knows how to draw. */
@@ -132,6 +138,7 @@ class ConnectionApi {
             String id = Params.string(p, "id");
             disconnect(id);
             connections.deleteConnection(id);
+            Agents.forget(id);
             return Map.of("ok", true);
         });
         rpc.on("connections.clone", JsonObject.class, p -> {
@@ -377,7 +384,9 @@ class ConnectionApi {
                 json.addProperty("password", "");
             }
         }
-        connections.saveConnection(id, json);
+        if (!connections.saveConnection(id, json)) {
+            return Map.of("id", id, "warning", SECRET_NOT_STORED);
+        }
         return Map.of("id", id);
     }
 
@@ -434,8 +443,8 @@ class ConnectionApi {
                 }
                 throw e;
             }
-            if (p.has("remember") && Params.bool(p, "remember") && !given.isEmpty()) {
-                connections.getVault().store(id, given);
+            if (p.has("remember") && Params.bool(p, "remember") && !connections.getVault().store(id, given)) {
+                return Map.of("ok", true, "warning", SECRET_NOT_STORED);
             }
         } finally {
             connecting.remove(id);
