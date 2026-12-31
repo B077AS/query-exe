@@ -79,6 +79,34 @@ Type: filesandordirs; Name: "{app}\launcher"
 Type: filesandordirs; Name: "{app}\update"
 Type: filesandordirs; Name: "{app}\old"
 
+[Code]
+{ "QueryExe.exe mcp" is an AI agent's line to QueryExe. It stays while QueryExe is closed, has no window Setup could ask to
+  close, and keeps QueryExe.exe from being replaced or removed: it is ended here. Only that one, never QueryExe itself. }
+procedure StopAgentBridges();
+var
+  Code: Integer;
+  Path, Command: String;
+begin
+  Path := ExpandConstant('{app}\QueryExe.exe');
+  StringChangeEx(Path, '''', '''''', True);
+  Command := 'Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -eq ''' + Path + ''' -and ' +
+    '$_.CommandLine -match ''\smcp\s*$'' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }';
+  Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), '-NoProfile -NonInteractive -Command "' + Command + '"',
+    '', SW_HIDE, ewWaitUntilTerminated, Code);
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  StopAgentBridges();
+  Result := '';
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usUninstall then
+    StopAgentBridges();
+end;
+
 [Files]
 Source: "{#ImageDir}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 

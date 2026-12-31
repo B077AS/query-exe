@@ -65,8 +65,9 @@ import lombok.extern.slf4j.Slf4j;
  * that folder instead of the real profile.
  *
  * <p>One QueryExe runs per data folder: starting it again brings the window forward. AI agents reach the running one through
- * {@link Agents}; an agent that finds none has jpack's stub start one with {@code --agent-start}, which comes up minimized, or
- * not at all while the user has agent access switched off.
+ * {@link Agents}; an agent that calls a tool and finds none has jpack's stub start one with {@code --agent-start}, which comes
+ * up minimized, or not at all while the user has agent access switched off. Only a tool call does that: an agent that is merely
+ * starting up is answered by the stub from the description Jolt leaves next to the socket.
  *
  * <p>The window asks the page before it closes ({@code askPageToClose}), reloads a page whose process crashed, is made again
  * when the whole web view is lost, and closes the databases when the system ends the session.
