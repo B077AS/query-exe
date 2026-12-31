@@ -107,7 +107,7 @@ function showAgents(): void {
 }
 
 function onKey(event: KeyboardEvent): void {
-  if (!(event.ctrlKey || event.metaKey) || dialogs.connection || dialogs.settings || dialogs.tableEditor || dialogs.value) return;
+  if (!(event.ctrlKey || event.metaKey) || dialogs.connection || dialogs.settings || dialogs.agentAccess || dialogs.tableEditor || dialogs.value) return;
   const key = event.key.toLowerCase();
   if (key === 't' && !event.shiftKey) {
     newQuery();

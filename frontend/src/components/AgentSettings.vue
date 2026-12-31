@@ -1,17 +1,18 @@
 <script setup lang="ts">
 import { mdiCheck, mdiChevronDown, mdiChevronRight, mdiContentCopy, mdiInformationOutline, mdiRobotOutline } from '@mdi/js';
-import { computed, onMounted, onUnmounted, ref } from 'vue';
-import { api, events, type AgentAccess, type AgentStatus, type AgentTool } from '../api';
+import { computed, onMounted, ref } from 'vue';
+import { api, type AgentStatus, type AgentTool } from '../api';
+import { app, dialogs, loadAgents } from '../store';
 import { fail, toast } from '../ui';
 import AgentActivity from './AgentActivity.vue';
 import Icon from './Icon.vue';
-import Seg from './Seg.vue';
 
-const status = ref<AgentStatus | null>(null);
+const status = computed(() => app.agents);
+const shared = computed(() => status.value?.connections.filter((c) => c.access !== 'off').length ?? 0);
 
-async function load(request: () => Promise<AgentStatus> = api.agentStatus): Promise<void> {
+async function load(request?: () => Promise<AgentStatus>): Promise<void> {
   try {
-    status.value = await request();
+    await loadAgents(request);
   } catch (e) {
     fail('Could not read the agent settings', e);
   }
@@ -42,21 +43,12 @@ function toolHint(t: AgentTool): string {
   return t.id === 'claude' ? 'New Claude Code sessions can use it.' : 'To remove it, run "MCP: List Servers" in VS Code.';
 }
 
-let stop = () => {};
 onMounted(() => {
-  stop = events.onAgentsChanged(() => void load());
   void load();
   void loadTools();
 });
-onUnmounted(() => stop());
 
 const toggle = () => load(() => api.agentSetEnabled(!status.value?.enabled));
-const setAccess = (id: string, access: AgentAccess) => load(() => api.agentSetAccess(id, access));
-const levels = (runsSql: boolean): { value: AgentAccess; label: string }[] => [
-  { value: 'off', label: 'Off' },
-  { value: 'read', label: 'Read only' },
-  ...(runsSql ? [{ value: 'ask' as const, label: 'Ask before changes' }] : []),
-];
 const showActivity = ref(false);
 const problems = computed(() => status.value?.activity.filter((a) => a.outcome !== 'ok').length ?? 0);
 const disconnect = () => load(api.agentDisconnect);
@@ -102,12 +94,12 @@ const time = (millis: number): string => new Date(millis).toLocaleTimeString();
 
       <div class="label">Connections</div>
       <div v-if="status.connections.length === 0" class="hint">You have no saved connections.</div>
-      <div v-for="c in status.connections" :key="c.id" class="line connection">
-        <span class="name">{{ c.name }}</span>
-        <span class="hint">{{ c.type }}{{ c.available && !c.runsSql ? ', structure only: it cannot be held to read-only' : '' }}</span>
-        <span class="grow" />
-        <Seg v-if="c.available" :model-value="c.access" :options="levels(c.runsSql)" @update:model-value="(v) => setAccess(c.id, v)" />
-        <span v-else class="hint">Not available to agents yet</span>
+      <div v-else class="summary">
+        <div class="grow">
+          <div>{{ shared }} of {{ status.connections.length }} {{ status.connections.length === 1 ? 'connection is' : 'connections are' }} shared</div>
+          <div class="hint">You can also change one from its right-click menu in the sidebar.</div>
+        </div>
+        <button class="btn sm" @click="dialogs.agentAccess = true">Manage access</button>
       </div>
       <div class="note">
         <Icon :path="mdiInformationOutline" />
@@ -159,7 +151,6 @@ const time = (millis: number): string => new Date(millis).toLocaleTimeString();
 .switch.on i { left: 19px; }
 .label { margin-top: 14px; }
 .line { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.connection { min-height: 32px; }
 .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .grow { flex: 1; }
 .agents > .btn { align-self: flex-start; }

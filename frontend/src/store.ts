@@ -2,6 +2,8 @@ import { reactive, watch } from 'vue';
 import {
   api,
   events,
+  type AgentAccess,
+  type AgentStatus,
   type AgentStep,
   type BinaryValue,
   type ConnectionInfo,
@@ -64,6 +66,8 @@ export interface Session {
 }
 
 export const app = reactive({
+  /** What agents are allowed and did, as Java last said. */
+  agents: null as AgentStatus | null,
   /** The AI agents connected now. */
   agentNames: [] as string[],
   /** What an agent is doing, or did a moment ago, for the status bar. */
@@ -109,6 +113,8 @@ export const dialogs = reactive({
   explain: null as null | { tabId: string; connectionId: string; title: string; request: RunRequest },
   newContainer: null as null | { connectionId: string; kind: string },
   activeConnections: false,
+  /** What AI agents can do with each connection. */
+  agentAccess: false,
   /** Script files dropped on the window while no connection was selected: asks which one they open on. */
   dropFiles: null as null | { files: { path: string; name: string }[] },
 });
@@ -735,9 +741,26 @@ export function showAgentProgress(now: { running?: AgentStep; finished?: AgentSt
   }
 }
 
+let agentsAsked = 0;
+let agentsShown = 0;
+
+/** Keeps what Java says about agents for the sidebar, the settings page and the access dialog. */
+export async function loadAgents(request: () => Promise<AgentStatus> = api.agentStatus): Promise<void> {
+  const asked = ++agentsAsked;
+  const status = await request();
+  // an older answer that comes late must not undo a newer one
+  if (asked < agentsShown) return;
+  agentsShown = asked;
+  app.agents = status;
+  app.agentNames = status.clients.map((c) => c.name);
+}
+
+export const setAgentAccess = (connectionId: string, access: AgentAccess): Promise<void> =>
+  loadAgents(() => api.agentSetAccess(connectionId, access)).catch((e) => fail('Could not change what agents can do', e));
+
 export async function countAgents(): Promise<void> {
   try {
-    app.agentNames = (await api.agentStatus()).clients.map((c) => c.name);
+    await loadAgents();
   } catch {
     app.agentNames = [];
   }

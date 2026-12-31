@@ -186,5 +186,7 @@ export function initAgents(): void {
   // a change the user keeps typing over is theirs from then on
   watch(() => activeTab()?.agentEdit, (edit) => edit && (document.activeElement as HTMLElement | null)?.blur());
   void countAgents();
+  // a new or removed connection changes what there is to share
+  watch(() => app.connections.map((c) => c.id + c.type).join(), () => void countAgents());
   void serve(); // an agent may have asked for something while the page was loading
 }

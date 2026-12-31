@@ -24,6 +24,7 @@ import {
 import { confirm, engineBadge, fail, prefs, toast } from '../ui';
 import Icon from './Icon.vue';
 import TreeFilterDialog from './TreeFilterDialog.vue';
+import AgentAccessMenu from './AgentAccessMenu.vue';
 
 type Kind = 'rdb' | 'rfolder' | 'rkey' | 'rmore' | 'rnote' | 'folder' | 'connection' | 'database' | 'container' | 'tables' | 'table' | 'view' | 'column' | 'group' | 'object' | 'partition';
 interface Node {
@@ -671,6 +672,7 @@ function dragEnd(): void {
                 </ContextMenuSubContent>
               </ContextMenuPortal>
             </ContextMenuSub>
+            <AgentAccessMenu :connection-id="ctx.connectionId!" />
             <ContextMenuSeparator class="menu-sep" />
             <ContextMenuItem class="menu-item danger" @select="removeConnection(infoOf(ctx)!)"><Icon :path="mdiDeleteOutline" /> Delete</ContextMenuItem>
           </ContextMenuContent>
