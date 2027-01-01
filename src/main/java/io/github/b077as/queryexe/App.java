@@ -26,6 +26,9 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import io.github.b077as.queryexe.agent.Agents;
 import io.github.b077as.queryexe.api.Api;
+import io.github.b077as.queryexe.api.TerminalApi;
+import io.github.b077as.queryexe.terminal.TerminalService;
+import io.github.b077as.queryexe.terminal.TerminalSettings;
 import io.github.b077as.queryexe.app.Async;
 import io.github.b077as.queryexe.app.ErrorPage;
 import io.github.b077as.queryexe.app.OnScreen;
@@ -50,6 +53,7 @@ import io.github.b077as.jolt.FileFilter;
 import io.github.b077as.jolt.LoadFailure;
 import io.github.b077as.jolt.SecurityPolicy;
 import io.github.b077as.jolt.SessionEndReason;
+import io.github.b077as.jolt.TerminalOptions;
 import io.github.b077as.jolt.SingleInstance;
 import io.github.b077as.jolt.TaskbarProgress;
 import io.github.b077as.jolt.WebWindow;
@@ -100,10 +104,12 @@ public class App {
     private static final String APPEARANCE = "appearance";
     private static final String UI = "ui";
     /** UI preferences the page may remember, and what kind of value each is. */
-    private static final Map<String, Class<?>> UI_KEYS = Map.of(
-            "treeWidth", Number.class, "resultHeight", Number.class, "connectionsView", String.class,
-            "editorFontSize", Number.class, "rowLimitNotice", Boolean.class, "wordWrap", Boolean.class, "treeMode", String.class,
-            "tabStrip", Boolean.class, "syntax", String.class, "autoUpdateCheck", Boolean.class);
+    private static final Map<String, Class<?>> UI_KEYS = Map.ofEntries(
+            Map.entry("treeWidth", Number.class), Map.entry("resultHeight", Number.class), Map.entry("connectionsView", String.class),
+            Map.entry("editorFontSize", Number.class), Map.entry("rowLimitNotice", Boolean.class), Map.entry("wordWrap", Boolean.class),
+            Map.entry("treeMode", String.class), Map.entry("tabStrip", Boolean.class), Map.entry("syntax", String.class),
+            Map.entry("autoUpdateCheck", Boolean.class), Map.entry("terminalShell", String.class),
+            Map.entry("terminalHeight", Number.class), Map.entry("terminalFontSize", Number.class));
     private static final Set<String> CONNECTION_VIEWS = Set.of("grid", "list");
     private static final Set<String> TREE_MODES = Set.of("all", "focus");
     private static final Set<String> SYNTAX_PALETTES = Set.of("auto", "classic", "vivid", "intellij");
@@ -232,6 +238,7 @@ public class App {
         agents.onAttention(() -> app.dispatch(window::focus)); // a question for the user must not wait behind other windows
         api = windowApi;
         watchWindow(window, ready);
+        enableTerminals(window, rpc); // before the page loads
 
         if (smoke) {
             // collected from the first moment, so the check can report anything the Content-Security-Policy refused
@@ -248,13 +255,43 @@ public class App {
         }
     }
 
+    /** The terminal panel. Where the system has no pseudo-terminals the page shows none. */
+    private void enableTerminals(WebWindow window, Rpc rpc) {
+        TerminalSettings settings = new TerminalSettings();
+        TerminalOptions options = TerminalOptions.defaults();
+        Optional<Path> directory = settings.directory();
+        if (directory.isPresent()) {
+            options = options.withDirectory(directory.get());
+        }
+        try {
+            TerminalService terminals = new TerminalService(window.enableTerminals(options), agents);
+            new TerminalApi(terminals, picker(window)).register(rpc);
+        } catch (UnsupportedOperationException e) {
+            log.warn("No terminals: {}", e.getMessage());
+        }
+    }
+
+    private static TerminalApi.Picker picker(WebWindow window) {
+        return new TerminalApi.Picker() {
+            @Override
+            public Optional<Path> program(String title) {
+                return await(window.dialogs().openFile(FileDialogOptions.defaults().withTitle(title)));
+            }
+
+            @Override
+            public Optional<Path> folder(String title) {
+                return await(window.dialogs().chooseFolder(FileDialogOptions.defaults().withTitle(title)));
+            }
+        };
+    }
+
     /**
-     * Jolt's secure defaults, minus the Content-Security-Policy source for binary channels (none are opened here, and on
-     * Linux it would also let the page send HTTP requests to this machine). The dev server is another origin, so the policy
-     * must be told to trust it.
+     * Jolt's secure defaults. The terminals run over a binary channel, so the Content-Security-Policy source for channels stays;
+     * Jolt narrows it to that channel's own port when it serves the page. The dev server is another origin, so the policy must
+     * be told to trust it.
      */
     static SecurityPolicy security(boolean dev) {
-        SecurityPolicy policy = SecurityPolicy.standard().withoutCspSource("connect-src", "ws://127.0.0.1:*");
+        SecurityPolicy policy = SecurityPolicy.standard();
         return dev ? policy.withTrustedOrigins(DEV_SERVER) : policy;
     }
 

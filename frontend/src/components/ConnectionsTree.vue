@@ -3,7 +3,7 @@ import {
   mdiChevronDown, mdiChevronRight, mdiScriptTextOutline, mdiCollapseAllOutline, mdiContentCopy, mdiDatabase, mdiDatabaseOutline, mdiDatabasePlusOutline,
   mdiDeleteOutline, mdiFlashOutline, mdiFolderOutline, mdiFolderPlusOutline, mdiFormatListNumbered, mdiInformationOutline, mdiKeyVariant, mdiLanConnect,
   mdiLanDisconnect, mdiLinkVariant, mdiMagnify, mdiPencilOutline, mdiPin, mdiPinOutline, mdiPlay, mdiPlus, mdiRefresh, mdiSortAscending, mdiTable, mdiTableSearch, mdiFilePlusOutline,
-  mdiTableColumn, mdiSortAlphabeticalAscending, mdiPound, mdiFormatText, mdiCircleMultipleOutline, mdiSortNumericDescending, mdiTimelineClockOutline, mdiCodeBraces, mdiTimerOutline, mdiViewAgendaOutline, mdiPaletteOutline, mdiTableMultiple, mdiTablePlus, mdiEyeOutline, mdiClose, mdiArrowLeft, mdiServerNetwork, mdiFolderOpenOutline, mdiGraphOutline, mdiMonitorDashboard, mdiDiceMultipleOutline, mdiFilterVariant,
+  mdiTableColumn, mdiSortAlphabeticalAscending, mdiPound, mdiFormatText, mdiCircleMultipleOutline, mdiSortNumericDescending, mdiTimelineClockOutline, mdiCodeBraces, mdiTimerOutline, mdiViewAgendaOutline, mdiPaletteOutline, mdiTableMultiple, mdiTablePlus, mdiEyeOutline, mdiClose, mdiArrowLeft, mdiServerNetwork, mdiFolderOpenOutline, mdiGraphOutline, mdiMonitorDashboard, mdiDiceMultipleOutline, mdiFilterVariant, mdiConsole, mdiSsh,
 } from '@mdi/js';
 import {
   ContextMenuContent, ContextMenuItem, ContextMenuPortal, ContextMenuRoot, ContextMenuSeparator, ContextMenuSub, ContextMenuSubContent, ContextMenuSubTrigger,
@@ -22,6 +22,7 @@ import {
   app, connect, currentSession, dialogs, disconnect, loadTree, newTab, openFileOnConnection, openQuery, openScript, openTable, refreshContainer, selectContainer, type Session,
 } from '../store';
 import { confirm, engineBadge, fail, prefs, toast } from '../ui';
+import { clientOf, copyCommandLine, openClient, openSsh, panel } from '../terminal';
 import Icon from './Icon.vue';
 import TreeFilterDialog from './TreeFilterDialog.vue';
 import AgentAccessMenu from './AgentAccessMenu.vue';
@@ -654,6 +655,13 @@ function dragEnd(): void {
               <ContextMenuItem class="menu-item" @select="newTab(ctx.connectionId!)"><Icon :path="mdiPlay" /> New query</ContextMenuItem>
               <ContextMenuItem v-if="infoOf(ctx)?.type !== 'SQLite' && infoOf(ctx)?.type !== 'Redis'" class="menu-item" @select="dialogs.monitor = { connectionId: ctx.connectionId! }"><Icon :path="mdiMonitorDashboard" /> Server monitor</ContextMenuItem>
               <ContextMenuItem class="menu-item" @select="loadTree(sessionOf(ctx)!)"><Icon :path="mdiRefresh" /> Refresh</ContextMenuItem>
+              <template v-if="panel.supported">
+                <ContextMenuSeparator class="menu-sep" />
+                <ContextMenuItem v-if="clientOf(infoOf(ctx)!.type)" class="menu-item" @select="openClient(ctx.connectionId!)"><Icon :path="mdiConsole" /> Open in terminal <span class="shortcut">{{ clientOf(infoOf(ctx)!.type) }}</span></ContextMenuItem>
+                <ContextMenuItem v-if="infoOf(ctx)?.ssh" class="menu-item" @select="openSsh(ctx.connectionId!)"><Icon :path="mdiSsh" /> Open SSH shell</ContextMenuItem>
+                <ContextMenuItem v-if="clientOf(infoOf(ctx)!.type)" class="menu-item" @select="copyCommandLine(ctx.connectionId!)"><Icon :path="mdiContentCopy" /> Copy command line</ContextMenuItem>
+                <ContextMenuSeparator class="menu-sep" />
+              </template>
               <ContextMenuItem class="menu-item" @select="disconnectNode(ctx)"><Icon :path="mdiLanDisconnect" /> Disconnect</ContextMenuItem>
             </template>
             <ContextMenuItem class="menu-item" @select="openFileOnConnection(ctx.connectionId!)"><Icon :path="mdiFolderOpenOutline" /> {{ infoOf(ctx)?.type === 'Redis' ? 'Open command file…' : 'Open SQL file…' }}</ContextMenuItem>

@@ -489,7 +489,34 @@ export interface AgentRequest {
   id: number; action: string; args: Record<string, any>;
 }
 
+// ---- terminals ------------------------------------------------------------------------------------------------------
+
+export interface TerminalProgram {
+  name: string;
+  /** Null when it was not found. */
+  path: string | null;
+  /** True when the user pointed at it by hand. */
+  chosen: boolean;
+}
+
+export interface TerminalInfo {
+  programs: TerminalProgram[];
+  directory: string | null;
+}
+
 export const api = {
+  terminalInfo: () => call<TerminalInfo>('terminal.info'),
+  openClientTerminal: (connectionId: string) => call<{ missing?: string }>('terminal.openClient', { connectionId }),
+  openSshTerminal: (connectionId: string) => call<{ missing?: string }>('terminal.openSsh', { connectionId }),
+  openAgentTerminal: () => call<{ disabled: boolean }>('terminal.openAgent'),
+  terminalCommandLine: (connectionId: string) => call<{ line: string }>('terminal.commandLine', { connectionId }),
+  busyTerminals: () => call<{ names: string[] }>('terminal.busy'),
+  terminalStatement: (connectionId: string, text: string, caret: number) => call<{ text: string }>('terminal.statement', { connectionId, text, caret }),
+  chooseTerminalProgram: (name: string) => call<TerminalInfo>('terminal.chooseProgram', { name }),
+  resetTerminalProgram: (name: string) => call<TerminalInfo>('terminal.resetProgram', { name }),
+  chooseTerminalDirectory: () => call<TerminalInfo>('terminal.chooseDirectory'),
+  resetTerminalDirectory: () => call<TerminalInfo>('terminal.resetDirectory'),
+
   agentStatus: () => call<AgentStatus>('agents.status'),
   agentSetEnabled: (enabled: boolean) => call<AgentStatus>('agents.setEnabled', { enabled }),
   agentSetAccess: (id: string, access: AgentAccess) => call<AgentStatus>('agents.setAccess', { id, access }),

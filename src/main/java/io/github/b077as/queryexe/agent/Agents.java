@@ -30,6 +30,7 @@ import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
@@ -103,6 +104,17 @@ public final class Agents implements AutoCloseable {
             throw new IllegalStateException("QueryExe's window is not ready yet.");
         }
         return now;
+    }
+
+    /** What starts a bridge to this QueryExe, for an agent started by QueryExe itself; empty while agent access is off. */
+    public Optional<List<String>> mcpCommand() {
+        List<String> command = settings.enabled() ? command() : List.of();
+        return command.isEmpty() ? Optional.empty() : Optional.of(command);
+    }
+
+    /** Claude Code on this computer. */
+    public Optional<Path> claude() {
+        return tools.find(AgentClients.Client.CLAUDE).map(program -> Path.of(program.prefix().getFirst()));
     }
 
     public static Agents create(AppOptions app, String version) {

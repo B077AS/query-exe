@@ -201,6 +201,20 @@ public class DatabaseConnection {
         return tunnel.rewrite(profile.getFullUrl());
     }
 
+    /**
+     * Where a program on this computer reaches an open connection: the saved URL, or the local end of its SSH tunnel, which is
+     * opened again if it had dropped.
+     */
+    public String reachableUrl(String connectionId) throws SQLException {
+        synchronized (changing.computeIfAbsent(connectionId, id -> new Object())) {
+            ConnectionProfile profile = connectionObjects.get(connectionId);
+            if (profile == null) {
+                throw new SQLException("Connect to it first.");
+            }
+            return urlFor(profile);
+        }
+    }
+
     private void closeTunnel(String connectionId) {
         SshTunnel tunnel = tunnels.remove(connectionId);
         if (tunnel != null) {

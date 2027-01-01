@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {
-  mdiCheck, mdiFileTreeOutline, mdiInformationOutline, mdiKeyboardOutline, mdiLanConnect, mdiMagnify, mdiMonitor, mdiPaletteOutline, mdiCodeTags, mdiRobotOutline,
+  mdiCheck, mdiConsole, mdiFileTreeOutline, mdiInformationOutline, mdiKeyboardOutline, mdiLanConnect, mdiMagnify, mdiMonitor, mdiPaletteOutline, mdiCodeTags, mdiRobotOutline,
   mdiWeatherNight, mdiWhiteBalanceSunny, mdiOpenInNew, mdiPlayOutline, mdiPencilOutline, mdiTabPlus, mdiTableLarge,
   mdiAlertCircleOutline, mdiApplicationOutline, mdiBugOutline, mdiDownloadOutline, mdiRefresh, mdiRestart, mdiUpdate, mdiDesktopTowerMonitor, mdiGithub, mdiLanguageJava, mdiLinux, mdiMicrosoftWindows, mdiPackageVariantClosed, mdiTagOutline,
 } from '@mdi/js';
@@ -13,6 +13,7 @@ import { confirm, fail, prefs, savePref, toast } from '../ui';
 import { checkForUpdate, downloadUpdate, restartToUpdate, updates } from '../updates';
 import AgentSettings from './AgentSettings.vue';
 import AppDialog from './AppDialog.vue';
+import TerminalSettings from './TerminalSettings.vue';
 import UpdateNotes from './UpdateNotes.vue';
 import Icon from './Icon.vue';
 import Seg from './Seg.vue';
@@ -23,6 +24,7 @@ const sections: { key: Section; label: string; icon: string }[] = [
   { key: 'appearance', label: 'Appearance', icon: mdiPaletteOutline },
   { key: 'editor', label: 'Editor', icon: mdiCodeTags },
   { key: 'connections', label: 'Connections', icon: mdiFileTreeOutline },
+  { key: 'terminal', label: 'Terminal', icon: mdiConsole },
   { key: 'agents', label: 'AI agents (MCP)', icon: mdiRobotOutline },
   { key: 'shortcuts', label: 'Shortcuts', icon: mdiKeyboardOutline },
   { key: 'updates', label: 'Updates', icon: mdiUpdate },
@@ -135,6 +137,10 @@ const groups: { title: string; icon: string; items: Shortcut[] }[] = [
     ['New query', ['Ctrl', 'T']], ['Open a file', ['Ctrl', 'O']], ['Close the tab', ['Ctrl', 'W']], ['Next tab', ['Ctrl', 'Tab']], ['Previous tab', ['Ctrl', 'Shift', 'Tab']],
     ['Settings', ['Ctrl', ',']],
   ] },
+  { title: 'Terminal', icon: mdiConsole, items: [
+    ['Show or hide the terminal', ['Ctrl', '`']], ['Send the statement to the database client', ['Ctrl', 'Alt', 'Enter']],
+    ['Copy what is selected', ['Ctrl', 'C']], ['Paste', ['Ctrl', 'V']],
+  ] },
   { title: 'Result grid', icon: mdiTableLarge, items: [
     ['Move between cells', ['←', '↑', '→', '↓'], ' '], ['Edit the cell', ['Enter', 'F2'], '/'], ['Finish / cancel editing', ['Enter', 'Esc'], '/'], ['Copy the cell or rows', ['Ctrl', 'C']],
     ['Select all rows', ['Ctrl', 'A']], ['Delete the selected rows', ['Del']], ['Select a block of cells', ['Shift', '←↑→↓']], ['Clear the selection', ['Esc']],
@@ -192,6 +198,7 @@ const links = [
         <div class="body" :class="{ fill: section === 'updates' }">
 
         <AgentSettings v-if="section === 'agents'" />
+        <TerminalSettings v-else-if="section === 'terminal'" />
 
         <!-- ================= appearance ================= -->
         <template v-else-if="section === 'appearance'">
