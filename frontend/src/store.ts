@@ -18,6 +18,7 @@ import {
   type TreeContainer,
 } from './api';
 import { onCloseRequest, type CloseRequest } from './jolt';
+import { busyTerminals } from './terminal';
 import { loadRedis, type RedisTree } from './redis/keys';
 import { flushDrafts, startAutosave } from './drafts';
 import { answerConfirm, answerTransaction, askTransaction, confirm, confirmState, fail, prefs, toast, txAsk } from './ui';
@@ -98,7 +99,7 @@ export const dialogs = reactive({
   password: null as null | { info: ConnectionInfo; error: string },
   settings: false,
   /** Which page of the settings window is showing. */
-  settingsSection: 'appearance' as 'appearance' | 'editor' | 'connections' | 'agents' | 'shortcuts' | 'updates' | 'about',
+  settingsSection: 'appearance' as 'appearance' | 'editor' | 'connections' | 'terminal' | 'agents' | 'shortcuts' | 'updates' | 'about',
   tableEditor: null as null | { connectionId: string; container: string; table?: string },
   tableInfo: null as null | { connectionId: string; container: string; table: string },
   columnInfo: null as null | { connectionId: string; container: string; table: string; column: string },
@@ -575,6 +576,8 @@ async function mayQuit(request: CloseRequest): Promise<boolean> {
     if (reasons.length > 0) lines.push(`  ${tab.title}: ${reasons.join(', ')}`);
   }
   if (dialogs.generate?.running) lines.push(`  Adding rows to ${dialogs.generate.table}: still running, will be stopped`);
+  const terminals = await busyTerminals();
+  if (terminals.length > 0) lines.push(`  Terminals still running, will be ended: ${terminals.join(', ')}`);
   const shown = 8;
   if (lines.length > shown) lines.splice(shown, lines.length - shown, `  and ${lines.length - shown} more`);
   // closing a minimized window from the taskbar must not leave the question where nobody sees it

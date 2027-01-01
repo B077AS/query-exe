@@ -100,6 +100,10 @@ const saved = window.__QUERYEXE__?.ui ?? {};
 export const prefs = reactive({
   treeWidth: typeof saved.treeWidth === 'number' ? saved.treeWidth : 256,
   resultHeight: typeof saved.resultHeight === 'number' ? saved.resultHeight : 300,
+  terminalHeight: typeof saved.terminalHeight === 'number' ? saved.terminalHeight : 260,
+  terminalFontSize: typeof saved.terminalFontSize === 'number' ? saved.terminalFontSize : 13,
+  /** The id of the shell the + button opens; empty is the system's first. */
+  terminalShell: typeof saved.terminalShell === 'string' ? saved.terminalShell : '',
   /** Look for a new release a while after start-up (at most twice a day). */
   autoUpdateCheck: saved.autoUpdateCheck !== false,
   connectionsView: (saved.connectionsView === 'list' ? 'list' : 'grid') as 'grid' | 'list',

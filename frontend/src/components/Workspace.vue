@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { agentState } from '../agents';
 import {
-  mdiCheck, mdiClose, mdiCogOutline, mdiContentSaveOutline, mdiFolderOpenOutline, mdiFileTreeOutline, mdiFormatAlignLeft, mdiLoading, mdiPowerPlugOutline, mdiPlay, mdiPlayOutline,
+  mdiCheck, mdiClose, mdiConsole, mdiCogOutline, mdiContentSaveOutline, mdiFolderOpenOutline, mdiFileTreeOutline, mdiFormatAlignLeft, mdiLoading, mdiPowerPlugOutline, mdiPlay, mdiPlayOutline,
   mdiPlus, mdiRobotOutline, mdiStop, mdiUndo,
 } from '@mdi/js';
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { app, activeTab, cancelTab, closeTab, connect, dialogs, finishTx, infoOf, isDirty, newQuery, newTab, setTxMode, settleTransactions, type QueryTab } from '../store';
 import { accentByKey } from '../accents';
+import { panel, togglePanel } from '../terminal';
 import { scheme } from '../theme';
 import { confirm, engineBadge, prefs, savePref, shortName } from '../ui';
 import ConnectionsTree from './ConnectionsTree.vue';
@@ -16,6 +17,7 @@ import Icon from './Icon.vue';
 import Seg from './Seg.vue';
 import QueryTabView from './QueryTab.vue';
 import Splitter from './Splitter.vue';
+import TerminalPanel from './TerminalPanel.vue';
 import Toasts from './Toasts.vue';
 
 const views = ref<Record<string, InstanceType<typeof QueryTabView>>>({});
@@ -107,6 +109,13 @@ function showAgents(): void {
 }
 
 function onKey(event: KeyboardEvent): void {
+  if (event.ctrlKey && event.code === 'Backquote') {
+    event.preventDefault();
+    togglePanel();
+    return;
+  }
+  // in a terminal, Ctrl+W, Ctrl+T and the others belong to the program that runs there
+  if ((event.target as HTMLElement).closest?.('.term')) return;
   if (!(event.ctrlKey || event.metaKey) || dialogs.connection || dialogs.settings || dialogs.agentAccess || dialogs.tableEditor || dialogs.value) return;
   const key = event.key.toLowerCase();
   if (key === 't' && !event.shiftKey) {
@@ -167,6 +176,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
         <button v-if="!redis" class="ib" title="Format SQL (Ctrl+Shift+F)" :disabled="!current" @click="view()?.format()"><Icon :path="mdiFormatAlignLeft" /></button>
         <button v-if="!redis" class="ib" title="Explain: show how the statement would run" :disabled="!current || current.running" @click="view()?.explain()"><Icon :path="mdiFileTreeOutline" /></button>
         <i class="vsep" />
+        <button v-if="panel.supported" class="ib" :class="{ on: panel.open }" title="Terminal (Ctrl+`)" @click="togglePanel"><Icon :path="mdiConsole" /></button>
         <button class="ib" title="Settings (Ctrl+,)" @click="dialogs.settings = true"><Icon :path="mdiCogOutline" /></button>
       </div>
 
@@ -195,11 +205,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
       </div>
 
       <!-- the only place .sql files can be dropped (Jolt reports this zone with the files); the toolbar, tabs and tree are outside it -->
-      <div class="views" data-jolt-drop="scripts">
+      <div v-show="!(panel.open && panel.maximized)" class="views" data-jolt-drop="scripts">
         <EmptyMain v-if="app.tabs.length === 0" />
         <QueryTabView v-for="tab in app.tabs" v-show="tab.id === app.activeTab" :key="tab.id" :ref="(el) => { if (el) views[tab.id] = el as InstanceType<typeof QueryTabView>; }" :tab="tab" />
         <Toasts />
       </div>
+
+      <TerminalPanel />
 
       <footer v-if="(current && where) || agentLine" class="status" :style="current ? tabConnections[current.id]?.style : undefined">
         <button v-if="agentLine" class="agent" :class="{ busy: app.agentStep?.running, bad: agentFailed, asking: !!agentState.question || !!agentWaiting }" title="AI agents (MCP)" @click="showAgents">
@@ -267,7 +279,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 .x:hover { background: var(--bg-hover); color: var(--text); }
 .add { align-self: center; margin: 0 4px; flex: none; }
 .menu-item .badge { font: 700 9.5px var(--mono); padding: 1px 4px; border-radius: 3px; background: var(--accent-tint-strong); color: var(--accent); }
-.views { flex: 1; min-height: 0; position: relative; }
+.views { flex: 1; min-height: 120px; position: relative; }
 .views > * { position: absolute; inset: 0; }
 /* the notifications sit in the top corner of the code area, clear of the toolbar and the tabs */
 .views > .toasts { inset: 12px 16px auto auto; }

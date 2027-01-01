@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { mdiAlertCircleOutline, mdiCheckCircleOutline, mdiClose, mdiLoading, mdiTableLarge } from '@mdi/js';
+import { mdiAlertCircleOutline, mdiCheckCircleOutline, mdiClose, mdiLoading, mdiRobotOutline, mdiTableLarge } from '@mdi/js';
 import { computed } from 'vue';
-import type { QueryTab } from '../store';
+import { infoOf, type QueryTab } from '../store';
+import { askAgent, panel as terminals, programPath } from '../terminal';
 import { confirm } from '../ui';
 import Icon from './Icon.vue';
 import ResultGrid from './ResultGrid.vue';
@@ -19,6 +20,11 @@ async function close(index: number): Promise<void> {
 }
 
 const item = computed(() => props.tab.items[props.tab.active]);
+const agentFound = computed(() => terminals.supported && !!programPath('claude') && infoOf(props.tab.connectionId)?.type !== 'Redis');
+
+function askAboutError(sql: string, message: string): void {
+  void askAgent(`This statement fails in my QueryExe tab "${props.tab.title}" on the connection "${infoOf(props.tab.connectionId)?.name}":\n\n${sql}\n\nThe error:\n${message}\n\nWhat is wrong with it?`);
+}
 const label = (i: number): string => {
   const it = props.tab.items[i];
   return it.kind === 'error' ? 'Error' : `Result ${i + 1}`;
@@ -70,6 +76,7 @@ const summary = computed(() => {
           <pre class="err selectable mono">{{ item.message }}</pre>
           <pre class="sql selectable mono">{{ item.sql }}</pre>
           <button v-if="item.to > item.from" class="btn sm" @click="emit('goto-error', item.from, item.to)">Show in editor</button>
+          <button v-if="agentFound" class="btn sm ask" @click="askAboutError(item.sql, item.message)"><Icon :path="mdiRobotOutline" :size="14" /> Ask Claude Code</button>
         </div>
       </div>
     </div>
@@ -77,6 +84,7 @@ const summary = computed(() => {
 </template>
 
 <style scoped>
+.btn.ask { margin-left: 6px; gap: 6px; }
 .panel { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--bg); }
 .rtabs { display: flex; align-items: center; gap: 2px; padding: 0 10px; height: 32px; border-bottom: 1px solid var(--border); flex: none; }
 .rt { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; color: var(--text-2); border-bottom: 2px solid transparent; }

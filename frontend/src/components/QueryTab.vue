@@ -5,9 +5,10 @@ import { addFileTab, app, dialogs, infoOf, runTab, type QueryTab, type RunReques
 import type { CatalogTable } from '../sql/context';
 import { fail, prefs, savePref, toast } from '../ui';
 import {
-  mdiContentCopy, mdiContentCut, mdiFileTreeOutline, mdiContentPaste, mdiFormatAlignLeft, mdiMagnify, mdiPlay, mdiPlayOutline, mdiSelectAll, mdiCommentOutline,
+  mdiConsoleLine, mdiContentCopy, mdiContentCut, mdiRobotOutline, mdiFileTreeOutline, mdiContentPaste, mdiFormatAlignLeft, mdiMagnify, mdiPlay, mdiPlayOutline, mdiSelectAll, mdiCommentOutline,
 } from '@mdi/js';
 import { ContextMenuContent, ContextMenuItem, ContextMenuPortal, ContextMenuRoot, ContextMenuSeparator, ContextMenuTrigger } from 'reka-ui';
+import { askAgent, panel, programPath, sendToClient, clientOf } from '../terminal';
 import Icon from './Icon.vue';
 import AgentDiff from './AgentDiff.vue';
 import FindBar from './FindBar.vue';
@@ -181,19 +182,61 @@ async function paste(): Promise<void> {
   }
 }
 
+// ---- the terminal ---------------------------------------------------------------------------------------------------
+
+const client = computed(() => (panel.supported ? clientOf(info.value?.type ?? '') : null));
+const agentFound = computed(() => panel.supported && !redis.value && !!programPath('claude'));
+
+/** The selection, or else the statement (for Redis the line) the caret is in. */
+async function statementText(): Promise<string> {
+  if (!editor.value) return '';
+  const selected = editor.value.selectedText();
+  if (selected.trim() !== '') return selected;
+  const { text, caret = 0 } = editor.value.request('statement');
+  if (redis.value) return text.slice(text.lastIndexOf('\n', caret - 1) + 1).split('\n')[0];
+  return (await api.terminalStatement(props.tab.connectionId, text, caret)).text;
+}
+
+async function sendToTerminal(): Promise<void> {
+  if (!client.value) return;
+  if (!session.value) {
+    toast('info', 'Not connected', `Connect to ${info.value?.name ?? 'this connection'} first.`);
+    return;
+  }
+  // as for running it: text an agent changed is looked at first (a client runs commands of its own, not only SQL)
+  if (props.tab.agentEdit) {
+    toast('info', 'Keep or undo first', `${props.tab.agentEdit.client} changed this query.`);
+    return;
+  }
+  try {
+    await sendToClient(props.tab.connectionId, await statementText());
+  } catch (e) {
+    fail('Could not send to the terminal', e);
+  }
+}
+
+async function askAboutQuery(): Promise<void> {
+  try {
+    const text = await statementText();
+    if (text.trim() !== '') await askAgent(`About this query in my QueryExe tab "${props.tab.title}" on the connection "${info.value?.name}":\n\n${text}\n`);
+  } catch (e) {
+    fail('Could not ask the agent', e);
+  }
+}
+
 function gotoError(from: number, to: number): void {
   editor.value?.select(from, to);
   editor.value?.focus();
 }
 
-defineExpose({ save, openFile, format, runAll, runStatement, explain });
+defineExpose({ sendToTerminal, save, openFile, format, runAll, runStatement, explain });
 </script>
 
 <template>
   <div ref="root" class="qtab">
     <ContextMenuRoot @update:open="(open: boolean) => { editor?.keepSelection(open); if (open) hasSelection = editor?.hasSelection() ?? false; }">
       <ContextMenuTrigger as-child>
-        <div class="editor">
+        <div class="editor" @keydown.ctrl.alt.enter.capture.prevent.stop="sendToTerminal">
           <SqlEditor ref="editor" v-model="tab.text" :engine="info?.type ?? ''" :catalog="catalog" :keys="keys" :font-size="prefs.editorFontSize" :word-wrap="prefs.wordWrap"
             :error-range="tab.errorRange" @run="run" @save="save()" @format="format" @find="openFind" @inspect="inspect" />
           <FindBar v-if="findOpen" ref="findBar" :editor="editor" :text="tab.text" @close="closeFind" />
@@ -211,6 +254,11 @@ defineExpose({ save, openFile, format, runAll, runStatement, explain });
           <ContextMenuItem class="menu-item" :disabled="!hasSelection" @select="copySelection()"><Icon :path="mdiContentCopy" /> Copy <span class="shortcut">Ctrl C</span></ContextMenuItem>
           <ContextMenuItem class="menu-item" @select="paste"><Icon :path="mdiContentPaste" /> Paste <span class="shortcut">Ctrl V</span></ContextMenuItem>
           <ContextMenuItem class="menu-item" @select="editor?.selectEverything()"><Icon :path="mdiSelectAll" /> Select all <span class="shortcut">Ctrl A</span></ContextMenuItem>
+          <template v-if="client || agentFound">
+            <ContextMenuSeparator class="menu-sep" />
+            <ContextMenuItem v-if="client" class="menu-item" @select="sendToTerminal"><Icon :path="mdiConsoleLine" /> Send to terminal <span class="shortcut">Ctrl Alt Enter</span></ContextMenuItem>
+            <ContextMenuItem v-if="agentFound" class="menu-item" @select="askAboutQuery"><Icon :path="mdiRobotOutline" /> Ask Claude Code about this</ContextMenuItem>
+          </template>
           <ContextMenuSeparator class="menu-sep" />
           <ContextMenuItem v-if="!redis" class="menu-item" @select="format"><Icon :path="mdiFormatAlignLeft" /> Format SQL <span class="shortcut">Ctrl Shift F</span></ContextMenuItem>
           <ContextMenuItem class="menu-item" @select="editor?.comment()"><Icon :path="mdiCommentOutline" /> Comment / uncomment <span class="shortcut">Ctrl /</span></ContextMenuItem>

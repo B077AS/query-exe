@@ -86,6 +86,13 @@ Single servers only for now (no Cluster or Sentinel).
 
 ### Make it yours
 
+### Use a terminal
+
+- A terminal panel under the editor (**Ctrl+`**) with your shells: PowerShell, Command Prompt, Git Bash, WSL, or those of your Linux
+- Open a connection in its own client (`psql`, `mysql`, `mariadb`, `sqlcmd`, `sqlite3`, `redis-cli`), through its SSH tunnel when it has one, or open a shell on its SSH server, signed in with the saved password or passphrase
+- Send the statement under the cursor to that client with **Ctrl+Alt+Enter**
+- Start Claude Code next to your queries, and hand it a query or an error to look at
+
 ### Work with an AI agent
 
 - Claude Code and other MCP clients can work with the connections you pick, under Settings, **AI agents (MCP)**, or from a connection's right-click menu. It is **off** until you switch it on
